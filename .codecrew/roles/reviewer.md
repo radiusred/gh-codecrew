@@ -22,14 +22,18 @@ an agent-gated merge into a self-approval.
    anyone wrote:
 
    ```
-   gh pr view <n> --json reviews --jq '.reviews[] | .author.login + " " + .state'
+   gh api --paginate 'repos/{owner}/{repo}/pulls/<n>/reviews' \
+     --jq '.[] | "\(.id) \(.user.login) \(.state) \(.commit_id)"'
+   gh api --paginate 'repos/{owner}/{repo}/issues/<n>/timeline' \
+     --jq '.[] | select(.event == "review_dismissed") | "\(.dismissed_review.review_id) was \(.dismissed_review.state)"'
    ```
 
-   A round is a review that gave a verdict: your seat's `APPROVED` or
-   `CHANGES_REQUESTED`, or its `DISMISSED`, which was one of the two. If the
-   list has one, this is a later round, whether or not you remember the
-   earlier ones. If it has none, this is the first: a `COMMENTED` review is
-   no round, your seat's own included, and nor is anyone else's review. In a
+   A round is a review by your seat that gave a verdict: `APPROVED` or
+   `CHANGES_REQUESTED`. A `DISMISSED` one counts by what it was, which the
+   second command prints beside its id. If the list has such a review, this
+   is a later round, whether or not you remember the earlier ones. If it has
+   none, this is the first: a comment-only review is no round, dismissed or
+   not, your seat's own included, and nor is anyone else's review. In a
    later round, read the whole discussion now — your seat's reviews, and
    everything said since — then "Rounds" below:
 
@@ -106,7 +110,7 @@ it says what goes wrong if the PR merges as it is.
 - an earlier blocking finding that is still open — neither fixed nor
   answered with a reason you accept;
 - a defect in what was pushed since the head of your seat's last verdict, a
-  dismissed one included; a comment-only review does not move that point.
+  dismissed verdict included; a comment-only review does not move that point.
   What a rebase brings in from the base branch is not the PR's;
 - a refusal this contract makes mandatory, whichever round first sees it:
   the housekeeping test or the milestone record's (below), a closing

@@ -744,9 +744,9 @@ App creation). v1 roles:
   different model/harness from the implementer, per role routing. The first
   round covers the whole PR and reports everything at once. It is the first
   until the seat has approved or requested changes on the PR, a verdict
-  dismissed since included; a comment-only review is no round, except that in
-  pure solo the comment the findings land as is one. A later round
-  requests changes only for an earlier blocking finding still open, a defect
+  dismissed since included; a comment-only review is no round, dismissed or
+  not, except that in pure solo the comment the findings land as is one. A
+  later round requests changes only for an earlier blocking finding still open, a defect
   in what was pushed since the head of the seat's last verdict, a refusal the
   contract makes mandatory, or a serious defect an earlier round missed; the
   rest is a non-blocking note.

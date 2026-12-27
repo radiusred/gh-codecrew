@@ -50,7 +50,8 @@ read every seat's credentials through its own 401
    request is met, as SPEC §7 defines it
    ([Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)).
    A review by anyone else, or a comment-only one, is not a verdict here; in
-   pure solo, the comment the findings land as is.
+   pure solo, the comment the findings land as is. A dismissed review counts
+   by what it was, which the reviewer contract's round check prints.
 
 ## Obligations
 
@@ -143,7 +144,9 @@ read every seat's credentials through its own 401
 - **One wake path per transition.** A transition GitHub emits — a PR
   opened, a review posted, a merge — travels by that event and is never
   also hand-mentioned; a deliverable GitHub does not emit is handed back by
-  the platform's own wake path, naming the repository and the milestone.
+  the platform's own wake path, naming the repository and the milestone. One
+  exception: GitHub emits a dismissed review, but no receiver acts on it, so
+  a verdict dismissed by hand is handed back too.
   Per seat and per deliverable:
 
   | seat | deliverable | how you learn of it |
@@ -161,8 +164,8 @@ read every seat's credentials through its own 401
   Every dispatch says which line applies to it. Never write "mention me
   only if blocked" to a seat whose deliverable is a hand-back: the seat did
   as told and the loop stopped (#164, finding 63). Never ask for a hand-back
-  on a transition GitHub emits: the second wake dispatches twice (#164,
-  findings 53 and 54).
+  on a transition GitHub emits, that one exception aside: the second wake
+  dispatches twice (#164, findings 53 and 54).
 - **Dispatch on the platform, cite on GitHub.** A dispatch is a fresh
   object on the platform — the seat assigned, woken the way the platform
   wakes it — never a comment on a closed one, and never the platform's wake
