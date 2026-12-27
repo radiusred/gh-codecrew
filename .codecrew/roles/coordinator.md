@@ -49,6 +49,11 @@ read every seat's credentials through its own 401
    due unless the review took it in; for a reopening, that is when the
    request is met, as SPEC §7 defines it
    ([Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)).
+   It waits for the PR's author too, never beside a fix: once changes are
+   requested, the PR is theirs until the fix is pushed, the findings are
+   answered or they hand it back with nothing to do, even when a reopening
+   is still unmet. The round after that is the one dispatch for everything
+   due.
    A review by anyone else, or a comment-only one, is not a verdict here; in
    pure solo, the comment the findings land as is. A dismissed review counts
    by what it was, which the reviewer contract's round check prints.
@@ -122,12 +127,14 @@ read every seat's credentials through its own 401
   contract bounds that later round ("Rounds"), and your brief does not widen
   it: name the PR and the head, not new ground to cover. Only the operator
   reopens the whole PR, in a comment on it; then the reviewer goes again,
-  even on a head it approved, and no earlier approval sends anything to
-  `task finish` again. An owner already dispatched to finish checks for this
-  itself, by its own contract, and hands back. A verdict of the reviewer's
-  seat dismissed by hand, with no later one from it → the reviewer again, on
-  the head as it is. When a push dismissed it, the push is the transition and
-  its review is the one dispatch.
+  even on a head it approved, or after the author where changes are
+  requested, and no earlier approval sends anything to `task finish` again.
+  An owner already dispatched to finish checks for this itself, by its own
+  contract, and hands back. A verdict of the reviewer's seat dismissed by
+  hand, with no later one from it → the reviewer again, on the head as it
+  is, or after the author where a fix is already in hand. When a push
+  dismissed it, the push is the transition and its review is the one
+  dispatch.
   Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
