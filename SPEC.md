@@ -435,10 +435,10 @@ it enforces in addition:
 |---|---|
 | Routed to a distinct principal (`app:`, `user:`, `team:`) | That holder's approval. Other approvals do not count — the rule `task finish` applies as `NO_HOLDER_REVIEW`. |
 | Operator-held (`~`), the PR authored by someone else (an App-held seat, a colleague) | A non-author human's approval — the rule `task finish` applies as `NO_NONDOER_APPROVAL`. |
-| Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists, and naming the commit the operator read. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
+| Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists, and naming the head and merge base the operator read. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
 
 In every case the approval, or in pure solo the confirmation, is for the PR's
-current head and was read against its current base branch, and the
+current head and covers its diff (§7, "What an approval covers"), and the
 repository's checks are green where it reports any. The merge names that
 commit (`gh pr merge --match-head-commit`), so a push nobody has reviewed
 stops it. The PR's author then rebase-merges it; no verb gates the merge, so
@@ -788,9 +788,8 @@ App creation). v1 roles:
   The seat has one session on a PR at a time, which the dispatching platform
   or operator sees to. Sent twice for one round, it finds its verdict there
   and posts nothing. A verdict names the commit that was read, not whatever
-  the head is when it is posted, and the base branch it was read against; in
-  pure solo the findings comment names both. An approval read against another
-  base branch than the PR has now does not count, and a round is due
+  the head is when it is posted, and the merge base it was read from; in pure
+  solo the findings comment names both ("What an approval covers", below)
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
@@ -819,6 +818,19 @@ App creation). v1 roles:
   Striking a requirement (§4) is this seat's: the scope change is the
   coordination layer's, recorded as a Decision and posted with `milestone
   strike`, whoever holds coordination.
+
+**What an approval covers.** An approval covers one diff: from the merge base
+of the PR's base branch and its head, to that head. A push changes the head;
+giving the PR another base branch can change the merge base and leave the head
+alone. So a reviewer seat's verdict, and in pure solo the findings comment and
+the operator's confirmation of a housekeeping PR, name both commits, and one
+that names another merge base than the PR has now does not count: a round is
+due. The name of the base branch is no guide, since a branch can be moved or
+made again. An approval that names no merge base, as a person's may, covers the
+PR only while it has never been given another base branch; after that, the
+reviewer approves again and names both. No verb checks the merge base, so the
+contracts hold this too. In pure solo the confirmation `task finish
+--operator-confirm` posts names neither, and is given as it merges.
 
 **Reopening a PR.** The operator can ask for the whole PR to be reviewed
 again, on any head and after any verdict, in a comment on the PR. No verb

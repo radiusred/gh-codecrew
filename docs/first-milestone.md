@@ -371,19 +371,22 @@ Land both on the light path the protocol gives the record ([SPEC
 referencing the milestone issue, a PR whose body names that issue without a
 closing keyword (the close closes it, not the merge), a clean-context review
 as in step 5, then your own read of the diff and your operator confirmation
-comment on the PR, naming the commit you read — you are the author and there
-is no one independent to approve it — and a rebase merge. `task finish --operator-confirm` is not involved: there is no task
-for it to finish, so you post the comment yourself, in the form it posts, with the
-commit added. Get the commit before you read, and read that one (4 is your
-record PR's number):
+comment on the PR, naming what you read — you are the author and there is no
+one independent to approve it — and a rebase merge. `task finish
+--operator-confirm` is not involved: there is no task for it to finish, so you
+post the comment yourself, in the form it posts, with two commits added: the
+PR's head and where it left `main`. Get both before you read, and read the diff
+between them (4 is your record PR's number):
 
 ```sh
-git fetch origin main +refs/pull/4/head:refs/codecrew/pr-4 && git rev-parse refs/codecrew/pr-4
-git diff origin/main...<commit>
+git fetch origin main +refs/pull/4/head:refs/codecrew/pr-4
+git rev-parse refs/codecrew/pr-4                 # <commit>
+git merge-base origin/main refs/codecrew/pr-4    # <merge base>
+git diff <merge base> <commit>
 ```
 
 ```markdown
-**Operator confirmation:** `<commit>` reviewed and accepted by @<your-login> as both author and operator (pure solo tier, SPEC §5) — no independent principal exists in this project.
+**Operator confirmation:** `<commit>` from `<merge base>` reviewed and accepted by @<your-login> as both author and operator (pure solo tier, SPEC §5) — no independent principal exists in this project.
 ```
 
 Nothing checks that comment's wording; it is the record that you looked
