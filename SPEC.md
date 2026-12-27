@@ -791,10 +791,13 @@ reads that comment, so the contracts hold it, and they all use these terms:
 - Until it is met, one round is due and nothing merges.
 - Once it is met, the merge needs an approval that is not older than the
   review that met it: that review itself when it approves, or a later round's
-  when it requested changes. In pure solo it is the operator's confirmation,
-  given after the comment that met the request: `task finish
-  --operator-confirm` posts it as it merges, and it needs no link of its own.
-  An approval or confirmation from before the operator's request never counts
+  when it requested changes. In pure solo it is the operator's confirmation
+  in §4's form, posted after the comment that met the request; it needs no
+  link of its own. `task finish --operator-confirm` posts it as it merges when
+  the PR has no approval from anyone but its author. With such an approval on
+  the PR, an advisory bot's included, the verb takes that and posts nothing,
+  so the operator posts the confirmation by hand before running it. An
+  approval or confirmation from before the operator's request never counts
   again.
 
 **Local extensions.** A project's own instructions for a role — house style,
