@@ -12,28 +12,6 @@ import (
 	"github.com/radiusred/gh-codecrew/internal/gh"
 )
 
-func TestPRTextPartOf(t *testing.T) {
-	task := IssueRef{Repo: "o/r", Number: 12}
-	for body, want := range map[string]bool{
-		"Part of #12":                              true,
-		"Intro.\r\n\r\nPart of #12.\r\n":           true,
-		"- part of: o/r#12":                        true,
-		"**Part of #12**, the first half":          true,
-		"Part of https://github.com/o/r/issues/12": true,
-		"Part of #11\nPart of #12":                 true,
-		"Part of #123":                             false,
-		"Part of other/repo#12":                    false,
-		"Part of https://github.com/x/y/issues/12": false,
-		"This is part of #12":                      false,
-		"See #12":                                  false,
-		"":                                         false,
-	} {
-		if got := (PRText{Body: body}).PartOf(task); got != want {
-			t.Errorf("PartOf(%q) = %v, want %v", body, got, want)
-		}
-	}
-}
-
 func TestPRTextCloses(t *testing.T) {
 	task := IssueRef{Repo: "o/r", Number: 12}
 	for text, want := range map[string]bool{
@@ -61,7 +39,7 @@ func TestPRTextCloses(t *testing.T) {
 	}
 	// Code in a body is content; GitHub reads a commit message as plain text.
 	quoted := "<p><code>Closes #12</code></p>"
-	if (PRText{Body: shownText(quoted, task.Repo)}).Closes(task.Repo) != nil {
+	if (PRText{Body: shownText(quoted)}).Closes(task.Repo) != nil {
 		t.Error("a quoted example in the body closes nothing")
 	}
 	if (PRText{Commits: []string{"feat: a\n\nCloses #12 `now`"}}).Closes(task.Repo) == nil {
@@ -91,12 +69,12 @@ func prTextGH(t *testing.T, view string, messages []string) *[]string {
 }
 
 func TestPRTextReadsBodyAndCommits(t *testing.T) {
-	calls := prTextGH(t, `{"body":"**Part** of #12","body_html":"<p><strong>Part</strong> of <a href=\"https://github.com/o/new/issues/12\">#12</a></p>","merged":true,"commits":2,"base":{"repo":{"full_name":"o/new"}}}`, []string{"feat: a\n\nCloses #12", "feat: b"})
+	calls := prTextGH(t, `{"body":"Part of #12","body_html":"<p>Part of <a href=\"https://github.com/o/new/issues/12\">#12</a></p>","merged":true,"commits":2,"base":{"repo":{"full_name":"o/new"}}}`, []string{"feat: a\n\nCloses #12", "feat: b"})
 	text, err := GitHub{}.PRText("o/r", 9)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.Body != "\nPart of #12\n" || !text.Merged || text.Truncated || !slices.Equal(text.Commits, []string{"feat: a\n\nCloses #12", "feat: b"}) {
+	if !slices.Equal(text.Parts, []IssueRef{{Repo: "o/new", Number: 12}}) || text.Body != "\nPart of #12\n" || !text.Merged || text.Truncated || !slices.Equal(text.Commits, []string{"feat: a\n\nCloses #12", "feat: b"}) {
 		t.Errorf("text = %+v", text)
 	}
 	if want := []string{"api -H Accept: application/vnd.github.full+json repos/o/r/pulls/9", "api --paginate repos/o/r/pulls/9/commits?per_page=100"}; !slices.Equal(*calls, want) {
@@ -147,9 +125,9 @@ func TestPartOfInWhatGitHubShows(t *testing.T) {
 	}
 	task := IssueRef{Repo: "radiusred/gh-codecrew", Number: 475}
 	for _, tc := range cases {
-		text := PRText{Body: shownText(tc.HTML, task.Repo)}
+		text := PRText{Parts: partsOf(tc.HTML, "https://github.com/radiusred/gh-codecrew/pull/480", task.Repo), Body: shownText(tc.HTML)}
 		if got := text.PartOf(task); got != tc.PartOf {
-			t.Errorf("%s: PartOf(%q) = %v, shown as %q", tc.Name, tc.Markdown, got, text.Body)
+			t.Errorf("%s: PartOf(%q) = %v", tc.Name, tc.Markdown, got)
 		}
 		if got := text.Closes(task.Repo) != nil; got != (tc.Name == "closes") {
 			t.Errorf("%s: %q closes: %v", tc.Name, tc.Markdown, got)
@@ -160,23 +138,51 @@ func TestPartOfInWhatGitHubShows(t *testing.T) {
 func TestShownText(t *testing.T) {
 	for in, want := range map[string]string{
 		"":                                   "",
-		`<a title="a > b">x</a> &lt;b&gt; <`: codeMark + "x" + codeMark + " <b> <",
-		"<div>a\nb<br>\nc</div>":             "\na b\n c\n",
-		`<a href="https://github.com/o/r/pull/12#x">#12 (comment)</a>`: "#12 (comment)",
-		`<a href="https://github.com/O/R/issues/12">O/R#12</a>`:        "O/R#12",
-		`<a href="https://github.com/o/r/issues/13">#12</a>`:           codeMark + "#12" + codeMark,
-		`<a href="https://github.com/o/r/issues/12">#12 and #13</a>`:   codeMark + "#12 and #13" + codeMark,
-		`<a href="https://github.com/o/r/issues/12">the task</a>`:      codeMark + "the task" + codeMark,
-		`<div class="markdown-alert x"><div>a</div>b</div>c`:           "\n" + codeMark + "\n" + codeMark + "a\n" + codeMark + "b\nc",
-		"<p>a<br>\nb</p>":                      "\na\n b\n",
-		"<pre><code>a\n</code></pre>b":         strings.Repeat(codeMark, 4) + "b",
-		"<blockquote>a<br>b</blockquote>c":     "\n" + codeMark + "a\n" + codeMark + "b\nc",
-		`<img alt="x"> a`:                      codeMark + " a",
-		"a <!-- <code> --> b":                  "a  b",
-		"</code>a <del>b</del>, then <s>c</s>": codeMark + "a " + codeMark + "b" + codeMark + ", then " + codeMark + "c" + codeMark,
+		`<a title="a > b">x</a> &lt;b&gt; <`: "x <b> <",
+		"<p>a<br>\nb</p>":                    "\na\n\nb\n",
+		"<pre><code>a\n</code></pre>b":       strings.Repeat(codeMark, 4) + "b",
+		"a <!-- <code> --> b":                "a  b",
+		"</code>a":                           codeMark + "a",
 	} {
-		if got := shownText(in, "o/r"); got != want {
+		if got := shownText(in); got != want {
 			t.Errorf("shownText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Where a link leads is read from the pull request's own page, under the
+// name GitHub gives the repository, and only an address on GitHub counts.
+func TestPartsOfFollowsTheLink(t *testing.T) {
+	task := IssueRef{Repo: "o/r", Number: 12}
+	for href, want := range map[string]bool{
+		"https://github.com/o/r/issues/12":              true,
+		"https://github.com/O/R/pull/12":                true,
+		"https://github.com/o/r/pull/12#issuecomment-1": true,
+		"/o/r/issues/12":                                true,
+		"../issues/12":                                  true,
+		"issues/12":                                     false,
+		"/o/r/issues/12/../13":                          false,
+		"/o/r/issues/12/edit":                           false,
+		"/o/other/issues/12":                            false,
+		"https://example.com/o/r/issues/12":             false,
+		"https://github.com.example.com/o/r/issues/12":  false,
+		"javascript://github.com/o/r/issues/12":         false,
+		"%zz":                                           false,
+		"":                                              false,
+	} {
+		body := `<p>Part of <a class="x" href="` + href + `">#12</a></p>`
+		if got := slices.Equal(partsOf(body, "https://github.com/o/r/pull/9", "o/r"), []IssueRef{task}); got != want {
+			t.Errorf("%q: %v, want %v", href, got, want)
+		}
+	}
+	for _, body := range []string{
+		"<p>Part of ", `<p>Part of <a href="/o/r/issues/12">`, `<p>Part of <a>#12</a></p>`, "</p></p>Part of #12",
+		`<p>Part of <a href="/o/r/issues/12"></a></p>`, `<p><img>Part of <a href="/o/r/issues/12">#12</a></p>`,
+		`<p>Part of <a href="/o/r/issues/12">#12<br>and more</a></p>`,
+		`<section><p>Part of <a href="/o/r/issues/12">#12</a></p></section>`,
+	} {
+		if got := partsOf(body, "https://github.com/o/r/pull/9", "o/r"); got != nil {
+			t.Errorf("%q: %v", body, got)
 		}
 	}
 }

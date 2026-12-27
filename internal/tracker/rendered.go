@@ -2,122 +2,142 @@ package tracker
 
 import (
 	"html"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// codeMark stands in shownText for what is not plain text: it is neither a
-// space nor part of a word or a reference, so no reader takes what is on its
-// two sides together, nor what follows it for the start of a line.
-const codeMark = "\uFFFC"
+// What Markdown makes of a pull request's body — a code span over several
+// lines, a fence inside a comment, a link that says one thing and leads to
+// another — is GitHub's to say. The two readers here take the HTML it renders
+// the body to, and nothing else (#479).
 
 // htmlToken is a comment, a tag — its slash and its name are the groups — or
 // a run of text.
 var htmlToken = regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|<`)
 
+type token struct {
+	raw     string
+	tag     string // empty for text
+	closing bool
+}
+
+func tokens(rendered string) []token {
+	var all []token
+	for _, m := range htmlToken.FindAllStringSubmatch(rendered, -1) {
+		if !strings.HasPrefix(m[0], "<!--") {
+			all = append(all, token{raw: m[0], tag: strings.ToLower(m[2]), closing: m[1] != ""})
+		}
+	}
+	return all
+}
+
 var (
-	hrefAttr  = regexp.MustCompile(`\shref="([^"]*)"`)
-	classAttr = regexp.MustCompile(`\sclass="([^"]*)"`)
-	anyRef    = regexp.MustCompile(issueRefText)
-	issuePage = regexp.MustCompile(`^https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)(?:[/?#].*)?$`)
+	hrefAttr   = regexp.MustCompile(`\shref="([^"]*)"`)
+	alertClass = regexp.MustCompile(`\sclass="[^"]*\bmarkdown-alert\b`)
+	partOfText = regexp.MustCompile(`(?i)^[ \t\r\n]*part of[ \t\r\n]+$`)
+	wholeRef   = regexp.MustCompile(`^` + issueRefText + `$`)
+	issuePath  = regexp.MustCompile(`^/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)/?$`)
 )
 
-// shownText reads the plain text out of the HTML GitHub renders a body in
-// repo to, line by line as it is shown. What Markdown makes of a body — a
-// code span over several lines, a fence inside a comment — is GitHub's to
-// say, and this has only its answer to read (#479).
-//
-// A line starts at a break or at the edge of a block, and nowhere else: a
-// newline in the HTML is shown as a space. Code, formulas and images are a
-// codeMark. So is the start of each line of a quote, an alert, a heading, a
-// table cell or struck text: the text is there to read, but the author did
-// not start a plain line with it. A link is text when what it says is the
-// issue it leads to, and between two codeMarks when it is not.
-func shownText(rendered, repo string) string {
-	var out []byte
-	write := func(s string) { out = append(out, s...) }
-	code, set := 0, 0 // how deep in code, and in what sets a line apart
-	var divs []bool   // the open divs, true for an alert
-	link, href := -1, ""
-	newline := func() {
-		write("\n")
-		if set > 0 {
-			write(codeMark)
+// partsOf lists the issues a rendered body says it is part of. There is one
+// form, and whatever else a body holds is no link: a line that starts with
+// the plain text `Part of `, followed directly by a link whose whole text is
+// a reference to the issue it leads to. A line starts at the edge of a
+// paragraph, a div or a list item, or at a break, with nothing around it but
+// those. page is the pull request's address, which a relative link starts
+// from, and repo its repository, which a bare number is in.
+func partsOf(rendered, page, repo string) []IssueRef {
+	base, err := url.Parse(page)
+	if err != nil {
+		return nil
+	}
+	plain := []string{"p", "div", "ul", "ol", "li"}
+	var parts []IssueRef
+	var open []string // the elements around the token
+	starts := true    // nothing has been shown on this line yet
+	all := tokens(rendered)
+	for i, t := range all {
+		switch {
+		case t.tag == "":
+			if strings.Trim(t.raw, " \t\r\n") == "" {
+				continue
+			}
+			around := slices.ContainsFunc(open, func(tag string) bool { return !slices.Contains(plain, tag) })
+			if starts && !around && partOfText.MatchString(t.raw) && i+3 < len(all) {
+				if ref, ok := linkedRef(all[i+1:i+4], base, repo); ok {
+					parts = append(parts, ref)
+				}
+			}
+			starts = false
+		case t.tag == "br":
+			starts = true
+		case t.tag == "img" || t.tag == "input" || t.tag == "hr":
+			starts = false // and none of them is ever closed
+		default:
+			starts = slices.Contains(plain, t.tag)
+			if !t.closing {
+				tag := t.tag
+				if alertClass.MatchString(t.raw) {
+					tag = "alert"
+				}
+				open = append(open, tag)
+			} else if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
 		}
 	}
-	for _, m := range htmlToken.FindAllStringSubmatch(rendered, -1) {
-		closing, tag := m[1] != "", strings.ToLower(m[2])
-		depth := func(n *int) {
-			if closing {
-				*n = max(0, *n-1)
-			} else {
-				*n++
-			}
-		}
-		switch tag {
-		case "":
-			if code == 0 && !strings.HasPrefix(m[0], "<!--") {
-				write(html.UnescapeString(strings.NewReplacer("\r", " ", "\n", " ").Replace(m[0])))
-			}
-		case "a":
-			if !closing {
-				link, href = len(out), attr(hrefAttr, m[0])
-			} else if link >= 0 {
-				if label := string(out[link:]); !namesItsPage(label, href, repo) {
-					out = out[:link]
-					write(codeMark + label + codeMark)
-				}
-				link = -1
-			}
-		case "code", "pre", "kbd", "samp", "tt", "math-renderer", "svg":
-			depth(&code)
-			write(codeMark)
-		case "img", "input", "picture", "video":
-			write(codeMark)
-		case "del", "s", "strike", "q":
-			depth(&set)
-			write(codeMark)
-		case "div":
-			if !closing {
-				alert := strings.Contains(attr(classAttr, m[0]), "markdown-alert")
-				if divs = append(divs, alert); alert {
-					set++
-				}
-			} else if last := len(divs) - 1; last >= 0 {
-				if divs[last] {
-					set = max(0, set-1)
-				}
-				divs = divs[:last]
-			}
-			newline()
-		case "blockquote", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6":
-			depth(&set)
-			newline()
-		case "br", "p", "ul", "ol", "li", "dl", "dt", "dd", "table", "tr", "details", "summary", "section", "hr":
-			newline()
-		}
-	}
-	return string(out)
+	return parts
 }
 
-func attr(pattern *regexp.Regexp, tag string) string {
-	if m := pattern.FindStringSubmatch(tag); m != nil {
-		return html.UnescapeString(m[1])
+// linkedRef reads a link, its text and its end as a reference to an issue:
+// the text is one, whole, and the link leads to that issue.
+func linkedRef(link []token, base *url.URL, repo string) (IssueRef, bool) {
+	href := hrefAttr.FindStringSubmatch(link[0].raw)
+	if link[0].tag != "a" || link[0].closing || href == nil || link[1].tag != "" || link[2].tag != "a" || !link[2].closing {
+		return IssueRef{}, false
 	}
-	return ""
-}
-
-// namesItsPage reports whether a link's label names an issue, and only the
-// one the link leads to. `[#12](…/issues/13)` says one thing and is another.
-func namesItsPage(label, href, repo string) bool {
-	m := issuePage.FindStringSubmatch(href)
-	if m == nil {
-		return false
+	to, err := base.Parse(html.UnescapeString(href[1]))
+	if err != nil || to.Scheme != "https" && to.Scheme != "http" || to.Host != "github.com" && to.Host != "www.github.com" {
+		return IssueRef{}, false
+	}
+	m := issuePath.FindStringSubmatch(to.Path)
+	named := refsAfter(wholeRef, html.UnescapeString(link[1].raw), repo)
+	if m == nil || len(named) != 1 {
+		return IssueRef{}, false
 	}
 	n, err := strconv.Atoi(m[2])
-	page := IssueRef{Repo: m[1], Number: n}
-	refs := refsAfter(anyRef, label, repo)
-	return err == nil && len(refs) > 0 && !slices.ContainsFunc(refs, func(r IssueRef) bool { return !r.Same(page) })
+	return named[0], err == nil && named[0].Same(IssueRef{Repo: m[1], Number: n})
+}
+
+// codeMark stands for code in shownText: it is neither a space nor part of a
+// word, so nothing reads across it.
+const codeMark = "\uFFFC"
+
+// shownText is the text of a rendered body without its code, for the closing
+// keywords in it. It is generous: a keyword it finds that GitHub would not
+// act on refuses a partial pull request, and the author rewords it.
+func shownText(rendered string) string {
+	var out strings.Builder
+	code := 0
+	for _, t := range tokens(rendered) {
+		switch t.tag {
+		case "":
+			if code == 0 {
+				out.WriteString(html.UnescapeString(t.raw))
+			}
+		case "code", "pre":
+			if t.closing {
+				code = max(0, code-1)
+			} else {
+				code++
+			}
+			out.WriteString(codeMark)
+		case "br", "p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "summary":
+			out.WriteString("\n")
+		}
+	}
+	return out.String()
 }

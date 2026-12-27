@@ -825,10 +825,14 @@ naming the task, and close no issue, the task or another — by a closing
 keyword in its body or in a commit message, which a rebase merge carries to
 the default branch, or by a link made on GitHub. GitHub lists no more than 250
 of a pull request's commits, so one with that many refuses. All of this is
-asked again just before the merge. The body is read as GitHub renders it, so a
-`Part of` line links the task when it starts a line of plain text there: not in
-code, an HTML comment, a quote, a heading, a table or struck text. A link
-there has to lead to the issue its text names. Every other gate is the same. After the merge the verb
+asked again just before the merge. The body is read as GitHub renders it, and
+one form links the task: a line that starts with the plain text `Part of `,
+followed directly by a reference to the task that is a link to it. GitHub
+makes one of `#12`, `owner/repo#12` or the issue's address, and a link written
+by hand counts when its whole text is such a reference and it leads to that
+issue. The line may be a list item, and anything may follow the reference. Bold
+text, a colon after `Part of`, or a line in a quote, a heading, a table or a
+collapsed section is not that form. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head

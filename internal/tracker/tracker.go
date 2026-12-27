@@ -194,6 +194,8 @@ type OpenPR struct {
 // whether it has merged.
 type PRText struct {
 	Merged bool
+	// Parts is the issues its body says it is part of, as partsOf reads them.
+	Parts []IssueRef
 	// Body is the text GitHub shows for the body, as shownText reads it.
 	Body    string
 	Commits []string // each commit's whole message
@@ -1020,7 +1022,6 @@ func UnresolvedGates(comments []Comment) []Comment {
 const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/)(\d+)\b`
 
 var (
-	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
 	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+` + issueRefText)
 )
 
@@ -1052,13 +1053,10 @@ func SaysItCloses(body string, task IssueRef) bool {
 	return namesRef(closingWords, StripCode(NormalizeLineEndings(body)), task)
 }
 
-// PartOf reports whether the pull request, in the task's own repo, says it
-// is part of task: a line of its body opening `Part of #<n>`. A mention of
-// the task anywhere else is prose — `Unlike #12` belongs to nothing — and so
-// is a ref in code or in an HTML comment, which PRText.Body leaves out.
-func (t PRText) PartOf(task IssueRef) bool {
-	return namesRef(partOfLine, t.Body, task)
-}
+// PartOf reports whether the pull request says it is part of task, in the one
+// form partsOf reads. A mention of the task anywhere else is prose: `Unlike
+// #12` belongs to nothing.
+func (t PRText) PartOf(task IssueRef) bool { return slices.ContainsFunc(t.Parts, task.Same) }
 
 // Closes lists the issues the text of a pull request in repo would close on
 // merge: a closing keyword before a ref in the body, or in a commit message,

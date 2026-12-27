@@ -938,7 +938,7 @@ func pieceRefusal(t tracker.Tracker, task tracker.IssueRef, pr tracker.PR) (refu
 		return refuse("PIECE_TOO_LONG", "GitHub does not list all of PR #%d's commits (it stops at 250), so a closing keyword in one of the rest cannot be ruled out — split it, or squash its commits", pr.Number), nil
 	}
 	if !text.PartOf(task) {
-		return refuse("PIECE_UNLINKED", "PR #%d does not say it is part of %s — its body needs a line that starts \"Part of #%d\"", pr.Number, task, task.Number), nil
+		return refuse("PIECE_UNLINKED", "PR #%d does not say it is part of %s — its body needs a line of plain text that starts \"Part of #%d\"", pr.Number, task, task.Number), nil
 	}
 	return nil, nil
 }
