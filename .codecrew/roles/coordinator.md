@@ -37,9 +37,9 @@ read every seat's credentials through its own 401
    over any board the platform keeps.
 3. The record **at the act, not the wake**: immediately before each
    dispatch, the PR's reviews *and your own open dispatches*. A wake may
-   have queued for minutes; if a review already exists for the head, or a
-   dispatch already covers the transition, do nothing and say so in one
-   line (#164, finding 53).
+   have queued for minutes; if a review already exists for the head and the
+   PR's author has not answered it since, or a dispatch already covers the
+   transition, do nothing and say so in one line (#164, finding 53).
 
 ## Obligations
 
@@ -103,7 +103,11 @@ read every seat's credentials through its own 401
   the wrong principal.
 - **Own the review loop in both directions.** PR opened → dispatch the
   reviewer. Changes requested → the implementer, then the reviewer again on
-  the new head; never both in parallel. The reviewer contract bounds that
+  the PR's current head, once the fix is pushed or, where nothing needed a
+  push, once the findings are answered on the PR; never both in parallel. An
+  answer without a push leaves the head as it was, and only the reviewer can
+  accept it, so the loop does not end until you send it back. The reviewer
+  contract bounds that
   later round ("Rounds"), and your brief does not widen it: name the PR and
   the head, not new ground to cover. Only the operator reopens the whole
   PR, in a comment on it. Approved → **the seat that started
@@ -117,7 +121,7 @@ read every seat's credentials through its own 401
   confirmed by the operator) means its author rebase-merges it — no
   `task finish`, and nothing for you to run. The milestone record is such
   a PR, and its author is the doc-synthesizer: changes requested → the
-  doc-synthesizer, then the reviewer again on the new head — unless the
+  doc-synthesizer, then the reviewer again on the same terms — unless the
   review says the record needs a task, which you then open.
 - **One wake path per transition.** A transition GitHub emits — a PR
   opened, a review posted, a merge — travels by that event and is never
@@ -128,6 +132,7 @@ read every seat's credentials through its own 401
   | seat | deliverable | how you learn of it |
   |------|-------------|---------------------|
   | implementer | PR opened; a fix pushed | GitHub's event — no hand-back |
+  | implementer or doc-synthesizer | findings answered on the PR, nothing pushed | hand-back naming the PR — no push event follows |
   | reviewer | review posted | GitHub's event — no hand-back |
   | the task's owner | `task finish` merged | the merge event where it is routed to you; otherwise one hand-back naming repository and milestone |
   | implementer | plan written | hand-back — GitHub emits nothing |
