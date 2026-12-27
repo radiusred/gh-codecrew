@@ -438,12 +438,13 @@ it enforces in addition:
 | Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists, and naming the commit the operator read. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
 
 In every case the approval, or in pure solo the confirmation, is for the PR's
-current head, and the repository's checks are green where it reports any. The
-merge names that commit (`gh pr merge --match-head-commit`), so a push nobody
-has reviewed stops it. The PR's author then rebase-merges it; no verb gates the merge, so the contracts
-(§7) are the fence: the reviewer refuses a PR that fails the test and sends
-it back for a task, and a seat never merges a housekeeping PR before its
-approval is on it. The milestone record's author is the doc-synthesizer,
+current head and was read against its current base branch, and the
+repository's checks are green where it reports any. The merge names that
+commit (`gh pr merge --match-head-commit`), so a push nobody has reviewed
+stops it. The PR's author then rebase-merges it; no verb gates the merge, so
+the contracts (§7) are the fence: the reviewer refuses a PR that fails the
+test and sends it back for a task, and a seat never merges a housekeeping PR
+before its approval is on it. The milestone record's author is the doc-synthesizer,
 which merges it and deletes its branch; `milestone close` sweeps task
 branches only.
 
@@ -774,10 +775,11 @@ App creation). v1 roles:
   until the seat has approved or requested changes on the PR, a verdict
   dismissed since included; a comment-only review is no round, dismissed or
   not, except that in pure solo the comment the findings land as is one. A
-  later round requests changes only for an earlier blocking finding still open, a defect
-  in what was pushed since the head of the seat's last verdict, a refusal the
-  contract makes mandatory, or a serious defect an earlier round missed; the
-  rest is a non-blocking note.
+  later round requests changes only for an earlier blocking finding still open,
+  a defect in what was pushed since the head of the seat's last verdict, or in
+  what a changed base branch added to the diff since, a refusal the contract
+  makes mandatory, or a serious defect an earlier round missed; the rest is a
+  non-blocking note.
   In every later round the reviewer first reads all its seat's earlier reviews
   on the PR, whether or not it remembers them, any dismissal of one with its
   reason, and the PR's comments and inline threads since, where an answer
@@ -786,7 +788,9 @@ App creation). v1 roles:
   The seat has one session on a PR at a time, which the dispatching platform
   or operator sees to. Sent twice for one round, it finds its verdict there
   and posts nothing. A verdict names the commit that was read, not whatever
-  the head is when it is posted, and in pure solo the findings comment names it
+  the head is when it is posted, and the base branch it was read against; in
+  pure solo the findings comment names both. An approval read against another
+  base branch than the PR has now does not count, and a round is due
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
