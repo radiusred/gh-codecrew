@@ -45,9 +45,11 @@ read every seat's credentials through its own 401
    raised on the work was resolved, or the operator reopened the whole PR.
    Each of these is one dispatch. One that arrives while a review is in
    flight waits for that review to land, never beside it, and is then still
-   due unless the review took it in; a reopening is taken in only by a
-   review that links the operator's comment. A review by anyone else, or a
-   comment-only one, is not a verdict here.
+   due unless the review took it in; for a reopening, that is when the
+   request is met, as SPEC §7 defines it
+   ([Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)).
+   A review by anyone else, or a comment-only one, is not a verdict here; in
+   pure solo, the comment the findings land as is.
 
 ## Obligations
 
@@ -118,9 +120,9 @@ read every seat's credentials through its own 401
   contract bounds that later round ("Rounds"), and your brief does not widen
   it: name the PR and the head, not new ground to cover. Only the operator
   reopens the whole PR, in a comment on it; then the reviewer goes again,
-  even on a head it approved, and that approval sends nothing to
-  `task finish` until the new verdict is in. An owner already dispatched to
-  finish checks for this itself, by its own contract, and hands back.
+  even on a head it approved, and no earlier approval sends anything to
+  `task finish` again. An owner already dispatched to finish checks for this
+  itself, by its own contract, and hands back.
   Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
