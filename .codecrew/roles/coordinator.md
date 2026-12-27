@@ -42,18 +42,18 @@ read every seat's credentials through its own 401
    sending the reviewer to a head on which its seat has already approved or
    requested changes, unless something that verdict did not take in calls
    for another round: the PR's author answered a changes request, a gate
-   raised on the work was resolved, the seat's latest verdict was
-   dismissed, or the operator reopened the whole PR.
+   raised on the work was resolved, the approval was dismissed, or the
+   operator reopened the whole PR.
    Each of these is one dispatch. One that arrives while a review is in
    flight waits for that review to land, never beside it, and is then still
    due unless the review took it in; for a reopening, that is when the
    request is met, as SPEC §7 defines it
    ([Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)).
    It waits for the PR's author too, never beside a fix: once changes are
-   requested, the PR is theirs until the fix is pushed, the findings are
-   answered or they hand it back with nothing to do, even when a reopening
-   is still unmet. The round after that is the one dispatch for everything
-   due.
+   requested, the PR is theirs until they push the fix or answer the
+   findings, whatever happens meanwhile — the request is dismissed, a gate on
+   it is resolved (that goes to the author), the operator reopens the whole
+   PR. The round after that is the one dispatch for everything due.
    A review by anyone else, or a comment-only one, is not a verdict here; in
    pure solo, the comment the findings land as is. A dismissed review counts
    by what it was, which the reviewer contract's round check prints.
@@ -130,11 +130,11 @@ read every seat's credentials through its own 401
   even on a head it approved, or after the author where changes are
   requested, and no earlier approval sends anything to `task finish` again.
   An owner already dispatched to finish checks for this itself, by its own
-  contract, and hands back. A verdict of the reviewer's seat dismissed by
-  hand, with no later one from it → the reviewer again, on the head as it
-  is, or after the author where a fix is already in hand. When a push
-  dismissed it, the push is the transition and its review is the one
-  dispatch.
+  contract, and hands back. The reviewer seat's approval dismissed by
+  hand, with no later verdict from it → the reviewer again, on the head as it
+  is; when a push dismissed it, the push is the transition and its review is
+  the one dispatch. A changes request dismissed by hand → nothing from you:
+  the author has it, and their push or answer brings the PR back.
   Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
@@ -155,15 +155,15 @@ read every seat's credentials through its own 401
   also hand-mentioned; a deliverable GitHub does not emit is handed back by
   the platform's own wake path, naming the repository and the milestone. One
   exception: GitHub emits a dismissed review, but no receiver acts on it, so
-  a verdict dismissed by hand is handed back too.
+  an approval dismissed by hand is handed back too.
   Per seat and per deliverable:
 
   | seat | deliverable | how you learn of it |
   |------|-------------|---------------------|
   | implementer | PR opened; a fix pushed | GitHub's event — no hand-back |
-  | implementer or doc-synthesizer | findings answered on the PR, nothing pushed | hand-back naming the PR — no push event follows |
+  | implementer or doc-synthesizer | findings answered on the PR, nothing pushed — "nothing left to fix" is an answer | hand-back naming the PR — no push event follows |
   | the operator | the whole PR reopened, in a comment on it | the operator wakes you, naming the PR — the seats' webhooks do not carry a comment |
-  | whoever dismissed it | the reviewer seat's latest verdict dismissed by hand | they wake you, naming the PR — the implementer's receiver does nothing on GitHub's `dismissed` event, so this is its one path |
+  | whoever dismissed it | the reviewer seat's approval dismissed by hand, its latest verdict | they wake you, naming the PR — the implementer's receiver does nothing on GitHub's `dismissed` event, so this is its one path |
   | reviewer | review posted | GitHub's event — no hand-back |
   | the task's owner | `task finish` merged | the merge event where it is routed to you; otherwise one hand-back naming repository and milestone |
   | implementer | plan written | hand-back — GitHub emits nothing |
