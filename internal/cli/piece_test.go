@@ -196,3 +196,23 @@ func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
 		wantRefused(t, f, err, code)
 	}
 }
+
+// The record of a milestone reads a task's partial pull requests too: a
+// decision made on one is on no pull request that closes the task.
+func TestCloseGathersThePartialPullRequestsRecords(t *testing.T) {
+	task := tracker.IssueRef{Repo: "o/r", Number: 7}
+	f := &closeFake{comments: map[int][]tracker.Comment{
+		7: {{Author: "myorg-coder[bot]", Body: tracker.PieceRecord(tracker.IssueRef{Repo: "o/r", Number: 9}, "abc", "myorg-coder[bot]")}},
+		9: {{Author: "myorg-coder[bot]", Body: "**Decision:** split here", URL: "u"}},
+	}}
+	records, summaries, err := gatherRecords(&ctx{t: f}, &tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 1}, Tasks: []tracker.IssueRef{task}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Source != "o/r#9" {
+		t.Errorf("records = %+v, want the partial pull request's decision", records)
+	}
+	if len(summaries) != 1 || summaries[0] != "o/r#7: o/r#9" {
+		t.Errorf("summaries = %q", summaries)
+	}
+}

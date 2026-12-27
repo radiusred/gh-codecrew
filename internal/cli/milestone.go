@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -498,8 +499,7 @@ func planClose(c *ctx, n int, dryRun bool, w io.Writer) (*plan, func(io.Writer) 
 
 // gatherRecords collects Decision/Deviation records from the milestone
 // issue, every task issue in the milestone and each task's PRs (open and
-// closed), and lists each
-// task's PRs so the doc-synthesizer has the summary pointers without
+// closed, the merged partial ones included), and lists each task's PRs so the doc-synthesizer has the summary pointers without
 // another walk. PR bodies are never gathered (SPEC §4).
 func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, error) {
 	var records []tracker.Record
@@ -523,6 +523,10 @@ func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, er
 		if err != nil {
 			return nil, nil, err
 		}
+		// A partial pull request closes nothing, so the task's own trail is
+		// what names it (SPEC §4).
+		pieces := tracker.MergedPieces(comments, ref)
+		prs = append(pieces, slices.DeleteFunc(prs, func(n int) bool { return slices.Contains(pieces, n) })...)
 		var prRefs []string
 		for _, num := range prs {
 			prRef := tracker.IssueRef{Repo: ref.Repo, Number: num}

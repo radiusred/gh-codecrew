@@ -428,7 +428,7 @@ pass reaches the branches earlier closes left behind, across the hub and
 every repo the milestone's tasks name, and names them in the closing comment
 under `Swept from earlier closes:`. It gathers the milestone's
 Decision and Deviation comments — the milestone issue's own, its tasks' and
-their PRs' — as raw material for the doc-synthesizer.
+their PRs', the partial ones `task finish --piece` recorded included — as raw material for the doc-synthesizer.
 
 **Options**
 

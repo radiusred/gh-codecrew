@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,5 +71,21 @@ func TestPRTextReadsBodyAndCommits(t *testing.T) {
 	}
 	if line := strings.Join((*calls)[0], " "); line != "pr view 9 --repo o/r --json body,commits" {
 		t.Errorf("call = %q", line)
+	}
+}
+
+func TestMergedPiecesReadsTheVerbsOwnRecord(t *testing.T) {
+	task := IssueRef{Repo: "o/r", Number: 12}
+	comments := []Comment{
+		{Body: StartRecord("cody[bot]")},
+		{Body: PieceRecord(IssueRef{Repo: "o/r", Number: 20}, "abc1234", "cody[bot]")},
+		{Body: PieceRecord(IssueRef{Repo: "o/r", Number: 15}, "", "cody[bot]")},
+		{Body: PieceRecord(IssueRef{Repo: "o/r", Number: 20}, "abc1234", "cody[bot]")},
+		{Body: PieceRecord(IssueRef{Repo: "other/r", Number: 16}, "", "cody[bot]")},
+		{Body: "`**Partial PR merged:** o/r#17`"},
+		{Body: "The **Partial PR merged:** o/r#18 form"},
+	}
+	if got := MergedPieces(comments, task); !slices.Equal(got, []int{20, 15}) {
+		t.Errorf("pieces = %v, want [20 15]", got)
 	}
 }
