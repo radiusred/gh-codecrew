@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -370,6 +371,14 @@ func raiseGate(w io.Writer, c *ctx, ref tracker.IssueRef, question string) error
 // them in this order, refused, ok, not reached or not applicable.
 var finishGates = []string{"task open", "no gate raised", "gates resolved", "owner", "closing PR", "base branch", "CI checks", "review", "approval on the current head", "GitHub's required review", "operator confirmation", "bypass actor"}
 
+// pieceGates is the same walk for --piece: the pull request is the one the
+// caller named, and it must be part of the task and not its end.
+var pieceGates = func() []string {
+	gates := slices.Clone(finishGates)
+	gates[slices.Index(gates, "closing PR")] = "partial PR"
+	return gates
+}()
+
 func taskFinish(w io.Writer, args []string) error {
 	refArg, args := splitLeadingRef(args)
 	fs := flag.NewFlagSet("task finish", flag.ContinueOnError)
@@ -377,6 +386,7 @@ func taskFinish(w io.Writer, args []string) error {
 		"solo tier: record explicit operator confirmation in place of a non-doer approval")
 	bypass := fs.Bool("bypass", false,
 		"merge with the ruleset's administrator bypass when GitHub does not count the recorded approval (recorded on the PR)")
+	pieceArg := fs.String("piece", "", "merge this pull request, which is only part of the task, and leave the task open")
 	wait := fs.Bool("wait", false, "wait for checks that are still running, then read every gate again and merge")
 	timeout := fs.Duration("timeout", defaultWaitTimeout, "with --wait: how long to wait before refusing CHECKS_PENDING")
 	dryRun := fs.Bool("dry-run", false, "print every gate and what the verb would do; write nothing; exit with the first refusal's code")
@@ -387,7 +397,7 @@ func taskFinish(w io.Writer, args []string) error {
 		refArg = fs.Arg(0)
 	}
 	if refArg == "" {
-		return fmt.Errorf("usage: gh codecrew task finish <ref> [--operator-confirm] [--bypass] [--wait [--timeout <duration>]] [--dry-run]")
+		return fmt.Errorf("usage: gh codecrew task finish <ref> [--piece <pr>] [--operator-confirm] [--bypass] [--wait [--timeout <duration>]] [--dry-run]")
 	}
 	timeoutGiven := false
 	fs.Visit(func(f *flag.Flag) { timeoutGiven = timeoutGiven || f.Name == "timeout" })
@@ -405,7 +415,18 @@ func taskFinish(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	return runTaskFinish(c, w, ref, finishOptions{operatorConfirm: *operatorConfirm, bypass: *bypass, wait: *wait, timeout: *timeout}, *dryRun)
+	piece := 0
+	if *pieceArg != "" {
+		pr, err := tracker.ParseRef(*pieceArg, ref.Repo)
+		if err != nil {
+			return fmt.Errorf("task finish: --piece: %w", err)
+		}
+		if !strings.EqualFold(pr.Repo, ref.Repo) || pr.Number == 0 {
+			return fmt.Errorf("task finish: --piece %s is not a pull request in %s, the task's own repo", *pieceArg, ref.Repo)
+		}
+		piece = pr.Number
+	}
+	return runTaskFinish(c, w, ref, finishOptions{piece: piece, operatorConfirm: *operatorConfirm, bypass: *bypass, wait: *wait, timeout: *timeout}, *dryRun)
 }
 
 // runTaskFinish is the verb itself, separated from the flag and pointer
@@ -454,6 +475,7 @@ func crewIdentity(c *ctx) func(login string) bool {
 // finishOptions are the flags that change what task finish asks of its
 // gates.
 type finishOptions struct {
+	piece           int // the pull request to merge as part of the task; 0 for the one that closes it
 	operatorConfirm bool
 	bypass          bool
 	wait            bool          // unfinished checks are waited for, not refused
@@ -466,6 +488,10 @@ type finishOptions struct {
 // (the API) is returned as such — it is not a refusal.
 func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.Writer) error, error) {
 	p := &plan{}
+	gates := finishGates
+	if o.piece != 0 {
+		gates = pieceGates
+	}
 	crew := crewIdentity(c)
 	task, err := c.t.Task(ref)
 	if err != nil {
@@ -476,14 +502,14 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		e = refuse("CLOSED", "%s is already closed", ref)
 	}
 	if !p.gate("task open", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	e = nil
 	if tracker.HasLabel(task, tracker.LabelNeedsDecision) {
 		e = refuse("GATED", "%s has %s raised — a human must resolve it and remove the label", ref, tracker.LabelNeedsDecision)
 	}
 	if !p.gate("no gate raised", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	comments, err := c.t.Comments(ref)
 	if err != nil {
@@ -495,7 +521,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			len(unresolved), ref, unresolved[0].URL)
 	}
 	if !p.gate("gates resolved", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	// The seat that started a task finishes it (#165: the coordinator's
 	// table once sent "approved → the implementer" regardless of whose
@@ -523,31 +549,45 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		}
 	}
 	if !p.gate("owner", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 
-	prs, err := c.t.ClosingPRs(ref, false)
-	if err != nil {
-		return nil, nil, err
-	}
-	e = nil
-	if len(prs) == 0 {
-		// GitHub reads no closing keyword on a PR into another branch, so
-		// one that closes the task in its author's words is looked for
-		// before the answer is that there is none.
-		if elsewhere := closesFromAnotherBase(c.t, ref); elsewhere != nil {
-			p.gate("closing PR", nil)
-			p.gate("base branch", elsewhere)
-			return p.stop(finishGates), nil, nil
+	var pr tracker.PR
+	if o.piece != 0 {
+		pr, err = c.t.PRInfo(ref.Repo, o.piece)
+		if err != nil {
+			return nil, nil, err
 		}
-		e = refuse("NO_PR", "no open PR closes %s", ref)
-	}
-	if !p.gate("closing PR", e) {
-		return p.stop(finishGates), nil, nil
-	}
-	pr, err := c.t.PRInfo(ref.Repo, prs[0])
-	if err != nil {
-		return nil, nil, err
+		if e, err = pieceRefusal(c.t, ref, pr); err != nil {
+			return nil, nil, err
+		}
+		if !p.gate("partial PR", e) {
+			return p.stop(gates), nil, nil
+		}
+	} else {
+		prs, err := c.t.ClosingPRs(ref, false)
+		if err != nil {
+			return nil, nil, err
+		}
+		e = nil
+		if len(prs) == 0 {
+			// GitHub reads no closing keyword on a PR into another branch, so
+			// one that closes the task in its author's words is looked for
+			// before the answer is that there is none.
+			if elsewhere := closesFromAnotherBase(c.t, ref); elsewhere != nil {
+				p.gate("closing PR", nil)
+				p.gate("base branch", elsewhere)
+				return p.stop(gates), nil, nil
+			}
+			e = refuse("NO_PR", "no open PR closes %s", ref)
+		}
+		if !p.gate("closing PR", e) {
+			return p.stop(gates), nil, nil
+		}
+		pr, err = c.t.PRInfo(ref.Repo, prs[0])
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	p.pr = pr
 	// The work lands on the default branch or it has not landed: that is the
@@ -558,7 +598,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		return nil, nil, err
 	}
 	if !p.gate("base branch", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	e = nil
 	waitFor := ""
@@ -586,12 +626,12 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	if waitFor != "" {
 		p.wait("CI checks", waitFor)
 	} else if !p.gate("CI checks", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 
 	review := readReview(c, pr, o)
 	if !p.gate("review", review.refused) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	// The approval stands for the commit it was made on. What was pushed
 	// since is unreviewed, and GitHub withdraws the approval only where a
@@ -606,7 +646,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		p.na("approval on the current head")
 	default:
 		p.gate("approval on the current head", review.stale)
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 	// Decide the merge path before writing anything: a REVIEW_NOT_COUNTED
 	// refusal must land before the operator-confirm comment, or a rerun
@@ -614,7 +654,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	// PR #89).
 	admin, e := mergeGate(pr.ReviewDecision, o.bypass)
 	if !p.gate("GitHub's required review", e) {
-		return p.stop(finishGates), nil, nil
+		return p.stop(gates), nil, nil
 	}
 
 	prRef := tracker.IssueRef{Repo: pr.Repo, Number: pr.Number}
@@ -639,7 +679,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			e = refuse("SELF_CONFIRM", "--operator-confirm requires a human operator; @%s is a crew identity", viewer)
 		}
 		if !p.gate("operator confirmation", e) {
-			return p.stop(finishGates), nil, nil
+			return p.stop(gates), nil, nil
 		}
 		msg := fmt.Sprintf("**Operator confirmation:** reviewed and accepted by @%s in place of a formal approval (solo tier, SPEC §5).", viewer)
 		if viewer == pr.Author {
@@ -656,7 +696,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			e = refuse("CREW_BYPASS", "--bypass requires a human operator; @%s is a crew identity", viewer)
 		}
 		if !p.gate("bypass actor", e) {
-			return p.stop(finishGates), nil, nil
+			return p.stop(gates), nil, nil
 		}
 		// Worded as the act, not the outcome: GitHub enforces bypass
 		// eligibility after this comment posts, and a false "merged"
@@ -693,9 +733,12 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	// The captures this task adopted, read once every gate has passed —
 	// the last two of them depend on the flags, so this comes after them
 	// and a refused finish pays for none of it.
-	adopted, err := planAdoptions(c.t, ref)
-	if err != nil {
-		return nil, nil, err
+	// A partial pull request closes none of them: the task still carries them.
+	var adopted []adoptItem
+	if o.piece == 0 {
+		if adopted, err = planAdoptions(c.t, ref); err != nil {
+			return nil, nil, err
+		}
 	}
 	// What GitHub's own body parser made of the PR, said before the merge
 	// acts on it. GitHub reads the body as prose, so an example ref beside
@@ -734,8 +777,14 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	}
 	if admin {
 		p.would("merge PR #%d via the ruleset's administrator bypass", pr.Number)
+	} else if o.piece != 0 {
+		p.would("merge PR #%d (rebase)", pr.Number)
 	} else {
 		p.would("merge PR #%d (rebase); %s closes via its closing keyword", pr.Number, ref)
+	}
+	if o.piece != 0 {
+		p.would("comment on %s: %s", ref, tracker.PieceRecord(prRef, "", viewer))
+		p.would("leave %s open", ref)
 	}
 	for _, it := range adopted {
 		if it.Close {
@@ -807,13 +856,72 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			fmt.Fprintf(w, "merged PR #%d\n", pr.Number)
 		}
 		merge := &mergeCommit{t: c.t, pr: prRef}
-		confirmTaskClosed(w, c.t, ref, merge)
-		closeAdopted(w, c.t, ref, merge, adopted)
+		if o.piece != 0 {
+			recordPiece(w, c.t, ref, merge, viewer)
+		} else {
+			confirmTaskClosed(w, c.t, ref, merge)
+			closeAdopted(w, c.t, ref, merge, adopted)
+		}
 		deleteHead(w, c.t, pr)
 		planClone(c.t, pr, c.current, true).run(w)
 		return nil
 	}
 	return p, run, nil
+}
+
+// pieceRefusal is the gate --piece puts in place of "closing PR": the pull
+// request is open, says it is part of the task, and would not close it. The
+// first return is the refusal, the second a read that failed — which stops
+// the verb, since what cannot be read cannot be ruled out.
+func pieceRefusal(t tracker.Tracker, task tracker.IssueRef, pr tracker.PR) (refused, err error) {
+	if !pr.Open {
+		state := "closed without merging"
+		if pr.Merged {
+			state = "already merged"
+		}
+		return refuse("NO_PR", "PR #%d is %s — --piece merges an open pull request that is part of %s", pr.Number, state, task), nil
+	}
+	text, err := t.PRText(pr.Repo, pr.Number)
+	if err != nil {
+		return nil, err
+	}
+	closes, err := t.ClosingReferences(pr.Repo, pr.Number)
+	if err != nil {
+		return nil, err
+	}
+	// Asked before the link, because a pull request that closes the task is
+	// the task's last one and only wants the other form of the verb.
+	if text.Closes(task) || slices.ContainsFunc(closes, func(it tracker.TitledIssue) bool { return it.Ref == task }) {
+		return refuse("PIECE_CLOSES_TASK", "PR #%d would close %s: a closing keyword in its body or in a commit message, or a link made on GitHub — if it is the task's last pull request, run gh codecrew task finish %d without --piece; if it is not, take the closing reference out", pr.Number, task, task.Number), nil
+	}
+	if !text.PartOf(task) {
+		return refuse("PIECE_UNLINKED", "PR #%d does not say it is part of %s — its body needs a line that starts \"Part of #%d\"", pr.Number, task, task.Number), nil
+	}
+	return nil, nil
+}
+
+// recordPiece puts the merge of a partial pull request on the task's own
+// trail and says the task is still open. The merge has happened, so nothing
+// here refuses: a record that cannot be posted is a note carrying its text.
+func recordPiece(w io.Writer, t tracker.Tracker, task tracker.IssueRef, merge *mergeCommit, viewer string) {
+	sha, err := merge.read()
+	if err != nil {
+		fmt.Fprintf(w, "note: could not read %s's merge commit (%v); the record goes without it\n", merge.pr, err)
+	}
+	record := tracker.PieceRecord(merge.pr, sha, viewer)
+	if err := t.Comment(task, record); err != nil {
+		fmt.Fprintf(w, "note: could not record the merge on %s (%v); post it by hand: %s\n", task, err, record)
+	} else {
+		fmt.Fprintf(w, "recorded on %s\n", task)
+	}
+	switch issue, err := t.Task(task); {
+	case err != nil:
+		fmt.Fprintf(w, "note: could not read %s back after the merge (%v); it should still be open\n", task, err)
+	case issue.Closed:
+		fmt.Fprintf(w, "note: %s is closed after the merge of a pull request that is only part of it; reopen it by hand\n", task)
+	default:
+		fmt.Fprintf(w, "%s stays open\n", task)
+	}
 }
 
 // adoptItem is one capture a task adopted and what the finish does with

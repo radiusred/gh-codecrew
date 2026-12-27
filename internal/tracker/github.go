@@ -462,6 +462,24 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 	return pr, nil
 }
 
+func (GitHub) PRText(repo string, number int) (PRText, error) {
+	var view struct {
+		Body    string `json:"body"`
+		Commits []struct {
+			Headline string `json:"messageHeadline"`
+			Body     string `json:"messageBody"`
+		} `json:"commits"`
+	}
+	if err := gh.JSON(&view, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body,commits"); err != nil {
+		return PRText{}, err
+	}
+	text := PRText{Body: view.Body}
+	for _, c := range view.Commits {
+		text.Commits = append(text.Commits, c.Headline+"\n\n"+c.Body)
+	}
+	return text, nil
+}
+
 // MergePR asks GitHub to rebase-merge the PR through the REST merge
 // endpoint, pinned to the head the caller gated. `gh pr merge` was the call
 // until 2.1.1, and its client-side policy check refused a PR GitHub reports
