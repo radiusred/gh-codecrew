@@ -78,8 +78,10 @@ slug from `roles.doc-synthesizer.identity` (`app:<slug>`).
   that is on the PR and the checks it reports are green, you rebase-merge
   it yourself and delete the branch (`gh pr merge --rebase
   --delete-branch`): you are the owner of its review loop, and the one seat
-  that merges it. Read the PR's comments right before you do: if the operator
-  has reopened the whole PR, merge only on an approval that still counts
+  that merges it. Every changes request gets a push or an answer from you, as
+  in the implementer contract. Read the PR's comments right before you merge:
+  if the operator has reopened the whole PR, merge only on an approval that
+  still counts
   ([SPEC §7, Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
   and otherwise hand back. That answers the reason the record was once a
   task — a document PR with no owner and nothing that could merge it

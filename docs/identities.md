@@ -394,7 +394,7 @@ subscribes only to the transition that is its wake:
 | App | events | the receiver dispatches |
 |-----|--------|-------------------------|
 | the reviewer's | `pull_request` | a review of the PR opened or updated |
-| the implementer's | `pull_request_review` | the fix, at once even where the operator has reopened the whole PR, as the full review follows it; the re-review request, or — approved — `task finish` by the task's owner, who first checks for an operator's request to review the whole PR again (SPEC §7, "Reopening a PR"). It acts on `action: submitted` alone: a `dismissed` review is no work for this seat, and whoever dismissed one by hand wakes the coordinator |
+| the implementer's | `pull_request_review` | the fix, even where the operator has reopened the whole PR or dismissed the request since: the author pushes or answers, and the review follows; the re-review request, or — approved — `task finish` by the task's owner, who first checks for an operator's request to review the whole PR again (SPEC §7, "Reopening a PR"). It acts on `action: submitted` alone: a `dismissed` review is no work for this seat, and whoever dismissed an approval by hand wakes the coordinator |
 | the coordinator's | what the seats do not take: `issues` for `cc:needs-decision` gates, nothing by default | the off-table events, and the milestone verbs |
 
 `gh codecrew identity webhook <slug>` works an *active* hook under the

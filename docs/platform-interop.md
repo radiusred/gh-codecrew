@@ -343,7 +343,7 @@ opened, a fix pushed and a review posted travel by GitHub's event with no
 hand-back; a plan, a set of verdicts and a merged document PR are handed back
 by the platform's own wake path, naming repository and milestone. So is an
 answer to a review that needed no push, naming the PR: the head has not moved,
-so no push event follows. A verdict dismissed by hand is handed back too, by
+so no push event follows. An approval dismissed by hand is handed back too, by
 whoever dismissed it: GitHub emits that event, but no receiver acts on it.
 
 **Execution events are one-shot.** Where a receiver spawns a work item per

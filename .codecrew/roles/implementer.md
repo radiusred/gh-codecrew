@@ -179,6 +179,13 @@ Then, every run:
   is your whole part; the review reaches it without you. CODEOWNERS-driven
   requests coexist: requested
   reviewers union, and neither mechanism should be disabled for the other.
+- **Every changes request gets a push or an answer.** Fix the findings you
+  accept and answer the others on the PR. The PR is yours until then, and no
+  review runs beside you, whatever happens to the request meanwhile: if it
+  was dismissed, or nothing is left to fix, say so on the PR, which is an
+  answer. If you pushed nothing, hand back naming the PR, because no event
+  tells the coordination layer. If a finding waits on a gate, stop as for any
+  gate; you are sent again once it is resolved.
 - **Read the PR's comments right before you merge**, through `task finish`
   or, for a housekeeping PR, by hand. If the operator has reopened the whole
   PR, merge only once that request is met and the approval, or in pure solo

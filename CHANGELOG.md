@@ -18,9 +18,11 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   non-blocking note. A reviewer reads its seat's earlier reviews first,
   and the pull request's comments and inline threads since (#468). Only its
   seat's approval or changes request makes an earlier round, not a
-  comment-only review; a verdict dismissed by hand sends the reviewer back,
-  who reads the reason given for it (#471). Whatever calls for a review waits
-  while changes are requested, so a review never runs beside a fix (#473). The
+  comment-only review; an approval dismissed by hand sends the reviewer back,
+  who reads the reason given for it (#471). Every changes request
+  gets a push or an answer from the author, a dismissed one included, and
+  whatever else calls for a review waits for it, so a review never runs beside
+  a fix (#473). The
   coordinator contract says a dispatch brief does not widen a later round:
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no

@@ -737,8 +737,9 @@ App creation). v1 roles:
   what CI runs and probes the guards the change could affect, not only the
   ones it edits, and reports the probes in the PR description, in one line
   when the change affects no guard
-  ([#451](https://github.com/radiusred/gh-codecrew/issues/451)). Never
-  approves their own PR.
+  ([#451](https://github.com/radiusred/gh-codecrew/issues/451)). Gives every
+  changes request a push or an answer on the PR, a dismissed one included.
+  Never approves their own PR.
 - **reviewer** — reviews the PR against the plan and requirement IDs; the
   conversation is ordinary PR review comments and requested changes. Ideally a
   different model/harness from the implementer, per role routing. The first
@@ -769,7 +770,7 @@ App creation). v1 roles:
   (`--requirement`) and tasks, dispatches the four crew seats by the routing
   table, owns the review loop in both directions (reviewer on a PR,
   implementer on changes requested, the reviewer again once the findings are
-  fixed or answered, its latest verdict is dismissed by hand or the operator
+  fixed or answered, its approval is dismissed by hand or the operator
   reopens the whole PR, the task's owner on approval) with never a review
   beside a fix and a brief that never widens a later round, raises the gates
   only a human can answer, and drives `milestone evidence` and
@@ -798,7 +799,8 @@ reads that comment, so the contracts hold it, and they all use these terms:
 - Until it is met, one round is due and nothing merges. That round never runs
   beside a fix: where changes are already requested, or an in-flight review
   requests them without meeting the request, the author fixes or answers
-  them first, and the round after that is the one due.
+  them first, even if the changes request is dismissed meanwhile, and the round
+  after that is the one due.
 - Once it is met, the merge needs an approval that is not older than the
   review that met it: that review itself when it approves, or a later round's
   when it requested changes. In pure solo it is the operator's confirmation
