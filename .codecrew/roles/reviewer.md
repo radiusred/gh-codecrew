@@ -162,7 +162,10 @@ it says what goes wrong if the PR merges as it is.
   dismissed verdict included; a comment-only review does not move that point.
   If the PR was given another base branch, what that added to the diff counts
   as pushed since: compare the diff between the two commits the verdict names
-  with the current one. What a rebase brings in from the base branch is not
+  with the current one. A verdict that names no merge base needs evidence on
+  the PR of the commit its base branch was at, such as a comment or the
+  verdict's own text naming it; without that, nobody can say what was read,
+  and the whole current diff counts as pushed since. What a rebase brings in from the base branch is not
   the PR's;
 - a refusal this contract makes mandatory, whichever round first sees it:
   the housekeeping test or the milestone record's (below), a closing

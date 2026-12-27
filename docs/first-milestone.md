@@ -375,10 +375,13 @@ comment on the PR, naming what you read — you are the author and there is no
 one independent to approve it — and a rebase merge. `task finish
 --operator-confirm` is not involved: there is no task for it to finish, so you
 post the comment yourself, in the form it posts, with two commits added: the
-PR's head and where it left `main`. Get both before you read, and read the diff
-between them (4 is your record PR's number):
+PR's head and where it left its base branch. Get both before you read, and read
+the diff between them (4 is your record PR's number). The first command must
+print `main`; if it does not, set the base back with `gh pr edit 4 --base main`
+before you go on:
 
 ```sh
+gh pr view 4 --json baseRefName --jq .baseRefName
 git fetch origin main +refs/pull/4/head:refs/codecrew/pr-4
 git rev-parse refs/codecrew/pr-4                 # <commit>
 git merge-base origin/main refs/codecrew/pr-4    # <merge base>
@@ -390,14 +393,16 @@ git diff <merge base> <commit>
 ```
 
 Nothing checks that comment's wording; it is the record that you looked
-before merging. Then merge it yourself:
+before merging. Then run the first four commands again. If the base is still
+`main` and both commits are the ones in your comment, merge it yourself; if
+not, read the new diff and confirm that instead:
 
 ```sh
 gh pr merge 4 --rebase --delete-branch --match-head-commit <commit>
 ```
 
-`<commit>` is the full hash from your confirmation, never looked up again: a
-push that landed after you read stops the merge.
+`<commit>` is the full hash from your confirmation, not one you just looked up: a
+push that lands after your last check stops the merge.
 
 The roadmap lists finished milestones; `gh codecrew status` reports the
 open one.
