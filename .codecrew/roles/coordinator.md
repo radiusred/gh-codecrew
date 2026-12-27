@@ -37,9 +37,12 @@ read every seat's credentials through its own 401
    over any board the platform keeps.
 3. The record **at the act, not the wake**: immediately before each
    dispatch, the PR's reviews *and your own open dispatches*. A wake may
-   have queued for minutes; if a review already exists for the head and the
-   PR's author has not answered it since, or a dispatch already covers the
-   transition, do nothing and say so in one line (#164, finding 53).
+   have queued for minutes; if a dispatch already covers the transition, do
+   nothing and say so in one line (#164, finding 53). The same goes for
+   sending the reviewer to a head the reviewer seat has already reviewed,
+   unless its latest verdict there requests changes and the PR's author has
+   answered it since. A review by anyone else, or a comment-only one, does
+   not count here.
 
 ## Obligations
 
