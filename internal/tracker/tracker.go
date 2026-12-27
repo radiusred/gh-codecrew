@@ -989,13 +989,13 @@ func UnresolvedGates(comments []Comment) []Comment {
 }
 
 // issueRefText matches a reference to an issue as GitHub reads one in prose:
-// #12, owner/repo#12, or the issue's URL. Its groups are the repo of the
+// #12, GH-12, owner/repo#12, or the issue's URL. Its groups are the repo of the
 // short form, the repo of the URL, and the number.
-const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`
+const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`
 
 var (
 	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
-	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+` + issueRefText)
+	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+` + issueRefText)
 )
 
 func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {

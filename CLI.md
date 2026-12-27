@@ -817,7 +817,8 @@ request takes the place of the one that closes the task: it must be open, in
 the task's own repo, have a line in its body that starts `Part of #<n>`
 naming the task, and not close it — by a closing keyword in its body or in a
 commit message, which a rebase merge carries to the default branch, or by a
-link made on GitHub. Every other gate is the same. After the merge the verb
+link made on GitHub. Both are asked again just before the merge, with or
+without `--wait`. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head
@@ -880,7 +881,8 @@ with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 issue, its labels and comments; the pull requests that close it or, where
 none does, the repository's open ones; their checks, reviews and the commit each was made on, review decision, base
 branch and merge state; the repository's default branch; the closing
-references GitHub parsed from the pull request body; the rules in force on
+references GitHub parsed from the pull request body; with `--piece`, that
+body and the pull request's commit messages; the rules in force on
 the base branch (`GET /repos/{owner}/{repo}/rules/branches/{branch}`) and
 the check runs and commit statuses on the pull request's head; after the
 merge, the merge commit, and the task and each capture it closed, read back
@@ -890,7 +892,8 @@ up to four times two seconds apart; the local clone's branches and remotes.
 applies, the rebase merge through GitHub's merge endpoint — GitHub closes the
 task on the pull request's closing keyword; the verb writes no close on it —
 a comment on each adopted capture and that capture closed, and the head
-branch deleted. On disk, and only in a
+branch deleted. With `--piece`, one comment on the task and no capture
+touched. On disk, and only in a
 clone of the task's own repo: a fetch with prune, a switch to the default
 branch, a fast-forward of it, and the deletion of the local task branch —
 forced, and allowed only when the branch sits at the merge commit or is
@@ -905,7 +908,8 @@ after it.
 **`--dry-run`.** Every gate and every write above, printed and not performed —
 with `--wait` it waits for nothing and prints `gate CI checks: would wait — …`
 where the verb would; the merge as
-`would merge PR #<n> (rebase); <task> closes via its closing keyword`, since a dry run cannot observe the close and reads nothing back;
+`would merge PR #<n> (rebase); <task> closes via its closing keyword`, since a dry run cannot observe the close and reads nothing back, and with
+`--piece` the comment it would leave and `would leave <task> open`;
 the `BLOCKED` note indented under the `bypass actor` gate; the same `note:`
 lines about the pull request's other closing references and about a
 required check nothing has reported; the same exit code as the real run's

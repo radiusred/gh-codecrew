@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
@@ -558,6 +559,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		if err != nil {
 			return nil, nil, err
 		}
+		p.pr = pr
 		if e, err = pieceRefusal(c.t, ref, pr); err != nil {
 			return nil, nil, err
 		}
@@ -818,7 +820,10 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			if o.waited != nil {
 				return o.waited.lastLook(c, ref, pr, o, planned)
 			}
-			_, err := recheckBase(c.t, pr)
+			current, err := recheckBase(c.t, pr)
+			if err == nil && o.piece != 0 {
+				err = pieceUnchanged(c.t, ref, current)
+			}
 			return err
 		}
 		if err := look(); err != nil {
@@ -867,6 +872,13 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		return nil
 	}
 	return p, run, nil
+}
+
+// pieceUnchanged asks pieceRefusal again just before the merge: a closing
+// keyword added since the gates would close a task that is not finished.
+func pieceUnchanged(t tracker.Tracker, task tracker.IssueRef, current tracker.PR) error {
+	refused, err := pieceRefusal(t, task, current)
+	return cmp.Or(err, refused)
 }
 
 // pieceRefusal is the gate --piece puts in place of "closing PR": the pull

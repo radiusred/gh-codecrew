@@ -1,9 +1,12 @@
 package tracker
 
 import (
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/radiusred/gh-codecrew/internal/gh"
 )
 
 func TestPRTextPartOf(t *testing.T) {
@@ -36,6 +39,8 @@ func TestPRTextCloses(t *testing.T) {
 		"Closes #12":                           true,
 		"this fixes: #12 too":                  true,
 		"RESOLVED o/r#12":                      true,
+		"closes GH-12":                         true,
+		"a wrapped line that closes\n#12":      true,
 		"Fix https://github.com/o/r/issues/12": true,
 		"fix: the parser (#12)":                false,
 		"closes #123":                          false,
@@ -61,16 +66,26 @@ func TestPRTextCloses(t *testing.T) {
 }
 
 func TestPRTextReadsBodyAndCommits(t *testing.T) {
-	calls := recordGH(t, `{"body":"Part of #12","commits":[{"messageHeadline":"feat: a","messageBody":"Closes #12"},{"messageHeadline":"feat: b","messageBody":""}]}`)
+	orig := gh.Command
+	t.Cleanup(func() { gh.Command = orig })
+	var calls []string
+	gh.Command = func(_ string, args ...string) *exec.Cmd {
+		calls = append(calls, strings.Join(args, " "))
+		out := `{"body":"Part of #12"}`
+		if args[0] == "api" {
+			out = `[{"commit":{"message":"feat: a\n\nCloses #12"}},{"commit":{"message":"feat: b"}}]`
+		}
+		return exec.Command("printf", "%s", out)
+	}
 	text, err := GitHub{}.PRText("o/r", 9)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.Body != "Part of #12" || len(text.Commits) != 2 || text.Commits[0] != "feat: a\n\nCloses #12" {
+	if text.Body != "Part of #12" || !slices.Equal(text.Commits, []string{"feat: a\n\nCloses #12", "feat: b"}) {
 		t.Errorf("text = %+v", text)
 	}
-	if line := strings.Join((*calls)[0], " "); line != "pr view 9 --repo o/r --json body,commits" {
-		t.Errorf("call = %q", line)
+	if want := []string{"pr view 9 --repo o/r --json body", "api --paginate repos/o/r/pulls/9/commits?per_page=100"}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %q, want %q", calls, want)
 	}
 }
 

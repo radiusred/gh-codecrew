@@ -462,20 +462,26 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 	return pr, nil
 }
 
+// PRText reads the commits through REST: `gh pr view` gives a message as a
+// headline cut at 72 characters and the rest, which can split a reference.
 func (GitHub) PRText(repo string, number int) (PRText, error) {
 	var view struct {
-		Body    string `json:"body"`
-		Commits []struct {
-			Headline string `json:"messageHeadline"`
-			Body     string `json:"messageBody"`
-		} `json:"commits"`
+		Body string `json:"body"`
 	}
-	if err := gh.JSON(&view, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body,commits"); err != nil {
+	if err := gh.JSON(&view, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body"); err != nil {
+		return PRText{}, err
+	}
+	var commits []struct {
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	}
+	if err := gh.JSON(&commits, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/commits?per_page=100", repo, number)); err != nil {
 		return PRText{}, err
 	}
 	text := PRText{Body: view.Body}
-	for _, c := range view.Commits {
-		text.Commits = append(text.Commits, c.Headline+"\n\n"+c.Body)
+	for _, c := range commits {
+		text.Commits = append(text.Commits, c.Commit.Message)
 	}
 	return text, nil
 }
