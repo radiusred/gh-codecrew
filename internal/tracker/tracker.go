@@ -1048,6 +1048,24 @@ func PieceRecord(pr IssueRef, sha, login string) string {
 	return fmt.Sprintf("**Partial PR merged:** %s%s, by @%s with `gh codecrew task finish --piece` (SPEC §4). The task stays open until the pull request that closes it merges.", pr, commit, login)
 }
 
+var pieceRecord = regexp.MustCompile(`(?m)^\*\*Partial PR merged:\*\* ([\w.-]+/[\w.-]+)#(\d+)\b`)
+
+// MergedPieces lists the partial pull requests a task's comments record as
+// merged, in the task's own repo, each once and in the order recorded.
+// Nothing on GitHub links them to the task: they close nothing.
+func MergedPieces(comments []Comment, task IssueRef) []int {
+	var prs []int
+	for _, c := range comments {
+		for _, m := range pieceRecord.FindAllStringSubmatch(StripCode(c.Body), -1) {
+			n, err := strconv.Atoi(m[2])
+			if err == nil && strings.EqualFold(m[1], task.Repo) && !slices.Contains(prs, n) {
+				prs = append(prs, n)
+			}
+		}
+	}
+	return prs
+}
+
 // StartRecord is the exact comment task start posts for every start; a
 // record is only what the named login posted itself.
 func StartRecord(login string) string { return "**Started by** @" + login + "." }
