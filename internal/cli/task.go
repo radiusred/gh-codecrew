@@ -458,6 +458,7 @@ type finishOptions struct {
 	bypass          bool
 	wait            bool          // unfinished checks are waited for, not refused
 	timeout         time.Duration // how long, with wait
+	limit           *waitLimit    // the wait this finish follows, which its merge is held to
 }
 
 // planFinish evaluates task finish's gates in order and decides its
@@ -783,7 +784,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		// merges into whatever the base is when it is asked. So the base is
 		// read again before anything is written, and once more when comments
 		// came between that read and the merge.
-		if err := recheckBase(c.t, pr); err != nil {
+		if err := lastLook(c.t, pr, o.limit); err != nil {
 			return err
 		}
 		for _, m := range posts {
@@ -792,7 +793,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			}
 		}
 		if len(posts) > 0 {
-			if err := recheckBase(c.t, pr); err != nil {
+			if err := lastLook(c.t, pr, o.limit); err != nil {
 				return err
 			}
 		}
@@ -1052,19 +1053,18 @@ func wrongBase(t tracker.Tracker, repo string, number int, base string) (refused
 // the gates read. The base must still be the default branch and still be the
 // branch they read: when the default branch and the PR move together, the new
 // base is the default one and nothing has looked at its diff, checks or rules.
-func recheckBase(t tracker.Tracker, pr tracker.PR) error {
-	current, err := t.PRInfo(pr.Repo, pr.Number)
-	if err != nil {
-		return err
+func recheckBase(t tracker.Tracker, pr tracker.PR) (current tracker.PR, err error) {
+	if current, err = t.PRInfo(pr.Repo, pr.Number); err != nil {
+		return current, err
 	}
 	refused, err := wrongBase(t, pr.Repo, pr.Number, current.BaseRef)
 	if err != nil {
-		return err
+		return current, err
 	}
 	if refused == nil && current.BaseRef != pr.BaseRef {
-		return refuse("WRONG_BASE", "PR #%d now merges into %q, and the gates read it against %q — not merged: run the verb again, so that they are read against the new base", pr.Number, current.BaseRef, pr.BaseRef)
+		return current, refuse("WRONG_BASE", "PR #%d now merges into %q, and the gates read it against %q — not merged: run the verb again, so that they are read against the new base", pr.Number, current.BaseRef, pr.BaseRef)
 	}
-	return refused
+	return current, refused
 }
 
 // closesFromAnotherBase finds an open PR whose body says it closes the task

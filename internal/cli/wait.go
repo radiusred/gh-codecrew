@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -58,19 +59,35 @@ var (
 // without the second read the verb would be drawn to exactly that moment. It
 // is a margin and not a proof: a job registered later than that is missed.
 //
-// The limit covers all of it. What is not ready to merge when it runs out is
-// refused, also when the last read is what ran past it.
+// The limit covers all of it, the reads between the gates and the merge
+// included (lastLook): each read gets what is left of it, and what is not on
+// its way to GitHub when it runs out is refused.
 func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, watched tracker.PR, since time.Time) (*plan, func(io.Writer) error, error) {
-	start := now()
-	elapsed := func() time.Duration { return now().Sub(start) }
+	limit := &waitLimit{start: now(), timeout: o.timeout}
+	o.limit = limit
+	elapsed := limit.elapsed
 	fmt.Fprintf(w, "waiting up to %s for the checks on PR #%d at %s\n", span(o.timeout), watched.Number, shortSHA(watched.HeadSHA))
 
 	comments := &commentWatch{pr: tracker.IssueRef{Repo: watched.Repo, Number: watched.Number}, since: since}
+	var greenSince time.Time // zero while the last read was not green
+	unreported := watched.NoChecks
+	outOfTime := func() error {
+		switch {
+		case !greenSince.IsZero():
+			return limit.ranOut(watched, "checks are green, but were not confirmed by a second read and the gates")
+		case unreported:
+			return limit.ranOut(watched, "has no check reported")
+		}
+		return limit.ranOut(watched, "checks still running")
+	}
 	failures := 0
 	// failed counts a read that did not answer. A long wait must outlive a
 	// network that blinks, and nothing gets past a token GitHub rejects; the
 	// refusal it returns ends the wait.
 	failed := func(err error) error {
+		if errors.Is(err, errOutOfTime) {
+			return outOfTime()
+		}
 		failures++
 		if tracker.BadCredentials(err) {
 			return refuse("GH_UNREACHABLE", "GitHub rejected the token after %s of waiting on PR #%d (%v) — an App's installation token lives one hour: mint another with gh codecrew identity token <slug> and run the verb again; nothing was merged", span(elapsed().Round(time.Second)), watched.Number, err)
@@ -83,7 +100,7 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		}
 		return err
 	}
-	if said, err := comments.read(c.t); err != nil {
+	if said, err := comments.read(c.t, limit); err != nil {
 		if err := failed(err); err != nil {
 			return nil, nil, err
 		}
@@ -91,26 +108,15 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		return nil, nil, commentedOn(watched, said)
 	}
 
-	var greenSince time.Time // zero while the last read was not green
-	unreported := watched.NoChecks
-	outOfTime := func() error {
-		why := "checks still running"
-		switch {
-		case !greenSince.IsZero():
-			why = "checks are green, but not yet confirmed by a second read and the gates,"
-		case unreported:
-			why = "has no check reported"
-		}
-		return refuse("CHECKS_PENDING", "PR #%d %s after %s of waiting — run the verb again when they finish, or give --timeout longer", watched.Number, why, span(elapsed().Round(time.Second)))
-	}
 	for {
-		left := o.timeout - elapsed()
-		if left <= 0 {
+		if left := limit.left(); left > 0 {
+			sleep(min(checksPoll, left))
+		}
+		if limit.left() <= 0 {
 			return nil, nil, outOfTime()
 		}
-		sleep(min(checksPoll, left))
 
-		pr, err := bounded(func() (tracker.PR, error) { return c.t.PRInfo(watched.Repo, watched.Number) })
+		pr, err := within(limit, func() (tracker.PR, error) { return c.t.PRInfo(watched.Repo, watched.Number) })
 		var said *tracker.Comment
 		if err == nil {
 			if pr.HeadSHA != watched.HeadSHA {
@@ -119,7 +125,7 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 			if pr.ChecksFailed {
 				return nil, nil, refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
 			}
-			said, err = comments.read(c.t)
+			said, err = comments.read(c.t, limit)
 		}
 		if err != nil {
 			if err := failed(err); err != nil {
@@ -151,12 +157,12 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		// which a run reads once and keeps.
 		fresh := *c
 		fresh.teams = nil
-		next, err := bounded(func() (planned, error) {
+		next, err := within(limit, func() (planned, error) {
 			p, run, err := planFinish(&fresh, ref, gates)
 			return planned{p, run}, err
 		})
 		if err == nil && next.plan.refusal == nil && !next.plan.waiting && held {
-			said, err = comments.read(c.t)
+			said, err = comments.read(c.t, limit)
 		}
 		if err != nil {
 			if err := failed(err); err != nil {
@@ -184,9 +190,6 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		if !held {
 			continue
 		}
-		if elapsed() > o.timeout {
-			return nil, nil, outOfTime()
-		}
 		fmt.Fprintf(w, "checks finished after %s; every gate read again\n", span(elapsed().Round(time.Second)))
 		return p, next.run, nil
 	}
@@ -198,9 +201,35 @@ type planned struct {
 	run  func(io.Writer) error
 }
 
-// bounded gives a read waitReadLimit to answer. One that hangs is a failed
-// read: it is left behind, and what it returns later is dropped.
-func bounded[T any](read func() (T, error)) (T, error) {
+// waitLimit is the --timeout of one wait, from its start to the merge
+// request. A finish that did not wait has none: nil.
+type waitLimit struct {
+	start   time.Time
+	timeout time.Duration
+}
+
+func (l *waitLimit) elapsed() time.Duration { return now().Sub(l.start) }
+func (l *waitLimit) left() time.Duration    { return l.timeout - l.elapsed() }
+
+func (l *waitLimit) ranOut(pr tracker.PR, why string) error {
+	return refuse("CHECKS_PENDING", "PR #%d %s when the limit of %s ran out — not merged: run the verb again, or give --timeout longer", pr.Number, why, span(l.timeout))
+}
+
+// errOutOfTime is a read the limit cut off, or that ended past it.
+var errOutOfTime = errors.New("the wait's limit ran out")
+
+// within gives a read what is left of the limit to answer, and never more
+// than waitReadLimit. One that hangs is a failed read: it is left behind,
+// and what it returns later is dropped. Without a limit it is just the read.
+func within[T any](limit *waitLimit, read func() (T, error)) (T, error) {
+	if limit == nil {
+		return read()
+	}
+	var none T
+	left := limit.left()
+	if left <= 0 {
+		return none, errOutOfTime
+	}
 	type answer struct {
 		value T
 		err   error
@@ -212,11 +241,37 @@ func bounded[T any](read func() (T, error)) (T, error) {
 	}()
 	select {
 	case a := <-answered:
+		if limit.left() < 0 {
+			return none, errOutOfTime
+		}
 		return a.value, a.err
-	case <-expire(waitReadLimit):
-		var none T
+	case <-expire(min(left, waitReadLimit)):
+		if left <= waitReadLimit {
+			return none, errOutOfTime
+		}
 		return none, fmt.Errorf("GitHub did not answer within %s", span(waitReadLimit))
 	}
+}
+
+// lastLook reads the pull request once more just before the merge, pr being
+// what the gates read. Its base must be unchanged (recheckBase). After a
+// wait the read is also held to the limit, and to what the wait promises: a
+// failed check, one running again or a moved head merges nothing.
+func lastLook(t tracker.Tracker, pr tracker.PR, limit *waitLimit) error {
+	current, err := within(limit, func() (tracker.PR, error) { return recheckBase(t, pr) })
+	switch {
+	case errors.Is(err, errOutOfTime):
+		return limit.ranOut(pr, "was ready, but the merge was not requested")
+	case err != nil || limit == nil:
+		return err
+	case current.HeadSHA != pr.HeadSHA:
+		return headMoved(pr, current)
+	case current.ChecksFailed:
+		return refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
+	case !current.ChecksOK:
+		return refuse("CHECKS_PENDING", "PR #%d has checks running again after they were green — not merged: run the verb again", pr.Number)
+	}
+	return nil
 }
 
 func headMoved(watched, pr tracker.PR) error {
@@ -224,7 +279,7 @@ func headMoved(watched, pr tracker.PR) error {
 }
 
 func commentedOn(watched tracker.PR, said *tracker.Comment) error {
-	return refuse("PR_COMMENTED", "@%s commented on PR #%d after the verb was called: %s — read it, and run the verb again if it does not ask for another review", said.Author, watched.Number, said.URL)
+	return refuse("PR_COMMENTED", "@%s commented on PR #%d since the verb was called, or in the same second: %s — read it, and run the verb again if it does not ask for another review", said.Author, watched.Number, said.URL)
 }
 
 // commentWatch finds the comments people post on a pull request once the
@@ -240,10 +295,11 @@ type commentWatch struct {
 // comment is new when the first read did not have it, or when it was posted
 // after the verb was called: the second catches one that lands while the
 // first read is on its way, and is the only one to depend on this machine's
-// clock. Apps report on checks as they finish, and only a person reopens a
+// clock. GitHub gives whole seconds, so one from just before the call, in the
+// same second, is new too. Apps report on checks as they finish, and only a person reopens a
 // review, so an App's comment is not one.
-func (cw *commentWatch) read(t tracker.Tracker) (*tracker.Comment, error) {
-	all, err := bounded(func() ([]tracker.Comment, error) { return t.Comments(cw.pr) })
+func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comment, error) {
+	all, err := within(limit, func() ([]tracker.Comment, error) { return t.Comments(cw.pr) })
 	if err != nil {
 		return nil, err
 	}
