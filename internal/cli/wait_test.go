@@ -521,7 +521,17 @@ func TestWaitMergesNothingPastTheLimit(t *testing.T) {
 	}
 	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: 5 * time.Second})
 	wantRefused(t, f, err, "CHECKS_PENDING")
-	if *slept != 5*time.Second || !strings.Contains(err.Error(), "are green, but") {
+	if *slept != 5*time.Second {
+		t.Errorf("waited %v: %v", *slept, err)
+	}
+
+	// Green once, and no time left to see it hold.
+	*slept = 0
+	f.prReads = 0
+	setChecks(f, "running")
+	_, err = finishWaiting(f, crewRoles, finishOptions{timeout: 40 * time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+	if *slept != 40*time.Second || !strings.Contains(err.Error(), "are green, but") {
 		t.Errorf("waited %v: %v", *slept, err)
 	}
 
@@ -559,12 +569,25 @@ func TestWaitLeavesAReadThatHangs(t *testing.T) {
 	fakeClock(t)
 	hang := make(chan struct{})
 	prev := expire
-	expire = func(time.Duration) <-chan time.Time { return prev(20 * time.Millisecond) }
+	var given []time.Duration
+	expire = func(d time.Duration) <-chan time.Time {
+		given = append(given, d)
+		return prev(20 * time.Millisecond)
+	}
 	t.Cleanup(func() { close(hang); expire = prev })
 	f := runningFinish()
 	f.onComments = func() { <-hang }
 	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: 30 * time.Second})
 	wantRefused(t, f, err, "CHECKS_PENDING")
+	if len(given) != 1 || given[0] != 30*time.Second {
+		t.Errorf("reads given %v, want what is left of the limit", given)
+	}
+
+	f = runningFinish()
+	f.onComments = func() { <-hang }
+	if _, err := finishWaiting(f, crewRoles, finishOptions{}); err == nil || !strings.Contains(err.Error(), "did not answer within 1m") || len(f.merged) != 0 {
+		t.Errorf("err %v, merged %v", err, f.merged)
+	}
 }
 
 // A comment that lands while the first read of them is on its way is in what
@@ -617,4 +640,81 @@ func TestWaitSeesACommentPostedDuringTheLastGates(t *testing.T) {
 	}
 	_, err := finishWaiting(f, crewRoles, finishOptions{})
 	wantRefused(t, f, err, "PR_COMMENTED")
+}
+
+// Every read between the first and the merge is held to the limit: the first
+// read of the comments, and the last look at the pull request, before the
+// comments the verb posts and between them and the merge.
+func TestWaitHoldsTheReadsAroundTheGatesToTheLimit(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.onComments = func() { *slept += 2 * time.Second }
+	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+	if f.prReads != 1 {
+		t.Errorf("%d reads of the pull request, want the gates' one", f.prReads)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		bypass bool
+		slowAt int
+		wrote  int
+	}{
+		{"the ordinary merge", false, 5, 0},
+		{"before the bypass comments", true, 5, 0},
+		{"after the bypass comments", true, 6, 2},
+	} {
+		*slept = 0
+		f, o := runningFinish(), finishOptions{timeout: 70 * time.Second, bypass: tc.bypass}
+		if tc.bypass {
+			f.viewer, f.pr.ReviewDecision = "davison", "REVIEW_REQUIRED"
+		}
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == tc.slowAt { // 1 plan, 2 and 3 polls, 4 the gates, then the last looks
+				*slept += 20 * time.Second
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, o)
+		var r refusal
+		if !errors.As(err, &r) || r.Code != "CHECKS_PENDING" || !strings.Contains(r.Detail, "limit of 1m10s") {
+			t.Errorf("%s: err = %v", tc.name, err)
+		}
+		if len(f.merged) != 0 || len(f.writes) != tc.wrote {
+			t.Errorf("%s: merges %v, writes %v", tc.name, f.merged, f.writes)
+		}
+	}
+}
+
+// The last look before the merge reads the checks and the head as well, and
+// what it shows is not merged past.
+func TestWaitHeedsTheLastLook(t *testing.T) {
+	for name, tc := range map[string]struct {
+		code   string
+		change func(*finishFake)
+	}{
+		"a failed check":       {"CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed") }},
+		"one failed, one runs": {"CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed beside running") }},
+		"a check runs again":   {"CHECKS_PENDING", func(f *finishFake) { setChecks(f, "running") }},
+		"the head moved":       {"HEAD_MOVED", func(f *finishFake) { f.pr.HeadSHA = "def" }},
+	} {
+		fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == 5 {
+				tc.change(f)
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		t.Log(name)
+		wantRefused(t, f, err, tc.code)
+	}
 }

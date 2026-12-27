@@ -818,7 +818,7 @@ when it starts and one when the checks finish. It stops waiting and refuses as
 soon as a read shows a failed check, whatever is still running beside it; when
 the head changes; when the approval, the review decision, the base or the
 state of the pull request changes in a way a gate refuses; and when a person
-has commented on the pull request since the verb was called
+has commented on the pull request since the verb was called, to the second
 ([`PR_COMMENTED`](SPEC.md#10-the-cli), with the comment's link), because the
 comment may ask for another review and no gate reads that. An App's comment
 does not count. When every check is green, and still is 30 seconds later, the
@@ -829,9 +829,13 @@ job registered later than that is not waited for, so make the last one a
 required check where that matters. The routing table is the one read at the
 start.
 
-`--timeout` covers all of this: what is not ready to merge when it runs out
-refuses [`CHECKS_PENDING`](SPEC.md#10-the-cli), so a limit under a minute is
-rarely enough. Within the limit, a pull request on which nothing has reported
+`--timeout` covers all of this, up to sending the merge request. A read gets
+what is left of it, and what is not merged when it runs out refuses
+[`CHECKS_PENDING`](SPEC.md#10-the-cli), so give it more than a minute. The last
+read before the merge, the one that checks the base again, also refuses a
+check that failed or runs again and a head that moved. If it refuses after the
+verb has posted a confirmation or bypass comment, that comment stays on the
+pull request. Within the limit, a pull request on which nothing has reported
 yet, as just after a push, is given two minutes from the start of the wait
 before [`NO_CHECKS`](SPEC.md#10-the-cli). Checks that are already green are not
 waited for. The verb never rebases or pushes. Once the wait has begun, a read
