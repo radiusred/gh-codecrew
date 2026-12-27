@@ -39,10 +39,12 @@ read every seat's credentials through its own 401
    dispatch, the PR's reviews *and your own open dispatches*. A wake may
    have queued for minutes; if a dispatch already covers the transition, do
    nothing and say so in one line (#164, finding 53). The same goes for
-   sending the reviewer to a head the reviewer seat has already reviewed,
-   unless its latest verdict there requests changes and the PR's author has
-   answered it since. A review by anyone else, or a comment-only one, does
-   not count here.
+   sending the reviewer to a head on which its seat has already approved or
+   requested changes, unless something since that verdict calls for another
+   round: the PR's author answered a changes request, a gate raised on the
+   work was resolved, or the operator reopened the whole PR. Each of these
+   is one dispatch. A review by anyone else, or a comment-only one, is
+   not a verdict here.
 
 ## Obligations
 
@@ -110,10 +112,11 @@ read every seat's credentials through its own 401
   push, once the findings are answered on the PR; never both in parallel. An
   answer without a push leaves the head as it was, and only the reviewer can
   accept it, so the loop does not end until you send it back. The reviewer
-  contract bounds that
-  later round ("Rounds"), and your brief does not widen it: name the PR and
-  the head, not new ground to cover. Only the operator reopens the whole
-  PR, in a comment on it. Approved → **the seat that started
+  contract bounds that later round ("Rounds"), and your brief does not widen
+  it: name the PR and the head, not new ground to cover. Only the operator
+  reopens the whole PR, in a comment on it; then the reviewer goes again,
+  even on a head it approved, and that approval sends nothing to
+  `task finish` until the new verdict is in. Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
   `NOT_OWNER` (#164, finding 58;
