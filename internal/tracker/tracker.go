@@ -163,7 +163,19 @@ type PR struct {
 	ChecksUnreadable string
 	ChecksPending    bool
 	ChecksOK         bool
-	ApprovedBy       []string
+	// ApprovedBy is who approves the head as it stands: each login whose
+	// latest verdict approves, on the commit HeadSHA names. An approval of
+	// an earlier commit is in StaleApprovals instead — the commits pushed
+	// since were never reviewed, and GitHub withdraws such an approval only
+	// where a rule tells it to (M25-R5).
+	ApprovedBy     []string
+	StaleApprovals []Approval
+}
+
+// Approval is one login's approving review and the commit it was made on.
+type Approval struct {
+	Login  string
+	Commit string
 }
 
 // NoChecksReported classifies gh's "no checks reported" failure mode:

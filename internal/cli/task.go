@@ -368,7 +368,7 @@ func raiseGate(w io.Writer, c *ctx, ref tracker.IssueRef, question string) error
 
 // finishGates, in the order task finish checks them — the dry run prints
 // them in this order, refused, ok, not reached or not applicable.
-var finishGates = []string{"task open", "no gate raised", "gates resolved", "owner", "closing PR", "CI checks", "review", "GitHub's required review", "operator confirmation", "bypass actor"}
+var finishGates = []string{"task open", "no gate raised", "gates resolved", "owner", "closing PR", "base branch", "CI checks", "review", "approval on the current head", "GitHub's required review", "operator confirmation", "bypass actor"}
 
 func taskFinish(w io.Writer, args []string) error {
 	refArg, args := splitLeadingRef(args)
@@ -509,6 +509,21 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	if err != nil {
 		return nil, nil, err
 	}
+	// The work lands on the default branch or it has not landed: that is the
+	// branch the task branch was cut from, the one milestone close compares
+	// against, and the one whose rules and review the gates below stand for
+	// (M25-R5).
+	info, err := c.t.RepoInfo(pr.Repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	e = nil
+	if pr.BaseRef != info.DefaultBranch {
+		e = refuse("WRONG_BASE", "PR #%d merges into %q, not %s's default branch %q — a task lands on the default branch: change the base (gh pr edit %d --base %s), then have the PR reviewed against it", pr.Number, pr.BaseRef, pr.Repo, info.DefaultBranch, pr.Number, info.DefaultBranch)
+	}
+	if !p.gate("base branch", e) {
+		return p.stop(finishGates), nil, nil
+	}
 	e = nil
 	switch {
 	case pr.ChecksUnreadable != "":
@@ -527,27 +542,46 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 		return p.stop(finishGates), nil, nil
 	}
 
-	approved := false
-	for _, login := range pr.ApprovedBy {
-		if login != pr.Author {
-			approved = true
-		}
-	}
 	// The model-review mandate (#73 Decision): where a distinct principal
 	// holds the reviewer seat, that holder's approving review is the gate —
 	// other approvals coexist but do not satisfy it, and the solo
 	// confirmation cannot stand in for a holder that exists.
+	nonAuthor := func(login string) bool { return login != pr.Author }
+	counts, confirmable := nonAuthor, true
+	reviewerHolder, holderErr := holder(c.rolesConfig().Roles, "reviewer")
+	if holderErr == nil && !reviewerHolder.Operator() {
+		counts, confirmable = func(login string) bool { return c.holdsRole(login, "reviewer") }, false
+	}
+	onHead := anyLogin(pr.ApprovedBy, counts)
+	stale, isStale := staleApproval(pr, counts)
+	confirmed := confirmable && operatorConfirm
 	e = nil
-	if reviewerHolder, err := holder(c.rolesConfig().Roles, "reviewer"); err == nil && !reviewerHolder.Operator() {
-		if !holderReviewed(pr.ApprovedBy, func(login string) bool { return c.holdsRole(login, "reviewer") }) {
-			e = refuse("NO_HOLDER_REVIEW", "PR #%d has no approving review from the reviewer role's holder (%s) — the role defines whose review counts; dispatch the reviewer (docs/identities.md)", pr.Number, reviewerHolder)
-		}
-	} else if !approved && !operatorConfirm {
+	switch {
+	case onHead || isStale || confirmed:
+	case !confirmable:
+		e = refuse("NO_HOLDER_REVIEW", "PR #%d has no approving review from the reviewer role's holder (%s) — the role defines whose review counts; dispatch the reviewer (docs/identities.md)", pr.Number, reviewerHolder)
+	default:
 		e = refuse("NO_NONDOER_APPROVAL", "PR #%d has no approving review from a non-author (solo tier: rerun with --operator-confirm)", pr.Number)
 	}
 	if !p.gate("review", e) {
 		return p.stop(finishGates), nil, nil
 	}
+	// The approval stands for the commit it was made on. What was pushed
+	// since is unreviewed, and GitHub withdraws the approval only where a
+	// rule tells it to, so the verb holds it to the head itself (M25-R5).
+	// It has a code of its own because the act it asks for is: the reviewer
+	// goes back for the new commits, where NO_HOLDER_REVIEW asks for a first
+	// review. An operator's confirmation is made on the head that merges.
+	switch {
+	case onHead:
+		p.gate("approval on the current head", nil)
+	case confirmed:
+		p.na("approval on the current head")
+	default:
+		p.gate("approval on the current head", refuse("APPROVAL_STALE", "PR #%d's approval by @%s is on %s, and its head is now %s — what was pushed since is unreviewed: send the PR back to the reviewer for an approval of the current head", pr.Number, stale.Login, shortSHA(stale.Commit), shortSHA(pr.HeadSHA)))
+		return p.stop(finishGates), nil, nil
+	}
+	approved := anyLogin(pr.ApprovedBy, nonAuthor)
 	// Decide the merge path before writing anything: a REVIEW_NOT_COUNTED
 	// refusal must land before the operator-confirm comment, or a rerun
 	// with --bypass would record the confirmation twice (testy finding on
@@ -905,16 +939,28 @@ func mergeGate(reviewDecision string, bypass bool) (admin bool, err error) {
 	return true, nil
 }
 
-// holderReviewed reports whether any approving login holds the reviewer
-// role per the routing table (holds wraps HoldsRole, which normalizes the
-// [bot] suffix) — the mandate half of the model-review Decision on #73.
-func holderReviewed(approvedBy []string, holds func(login string) bool) bool {
-	for _, login := range approvedBy {
-		if holds(login) {
+// anyLogin reports whether any of logins counts, by the review gate's own
+// rule for whose approval does: the reviewer role's holder per the routing
+// table where one exists (the mandate half of the model-review Decision on
+// #73), any non-author otherwise.
+func anyLogin(logins []string, counts func(login string) bool) bool {
+	for _, login := range logins {
+		if counts(login) {
 			return true
 		}
 	}
 	return false
+}
+
+// staleApproval finds an approval that would have satisfied the review gate
+// had it been made on the PR's current head: counts says whose would.
+func staleApproval(pr tracker.PR, counts func(login string) bool) (tracker.Approval, bool) {
+	for _, a := range pr.StaleApprovals {
+		if counts(a.Login) {
+			return a, true
+		}
+	}
+	return tracker.Approval{}, false
 }
 
 // splitLeadingRef pulls a leading positional ref off the args so verbs

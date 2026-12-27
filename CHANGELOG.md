@@ -32,6 +32,21 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   2.2 text: no verb, flag or refusal code changes, and the protocol version
   moves with the release. (#455, #460, #462)
 
+### `task finish` holds the approval to the head, and the base to the default branch
+
+- An approval stands for the commit it was given on, and `task finish` did
+  not read which one that was: with an approval on an older commit and green
+  checks on a newer head, it merged commits nobody had reviewed, unless a
+  GitHub rule had dismissed the approval first. It now refuses
+  `APPROVAL_STALE` and names both commits. `--operator-confirm` in the solo
+  tier still answers for the current head without an approval on it. A head
+  rewritten by a rebase needs its approval again.
+- It did not read the pull request's base either, so one into another branch
+  passed every gate. It now refuses `WRONG_BASE` unless the base is the
+  repository's default branch.
+- `--dry-run` shows both as gates of their own. SPEC §8 and §10 carry the
+  rules and the two codes. (#465)
+
 ## [2.1.1] — 2026-10-10
 
 The first patch under protocol 2.1, carrying what the fleet's first

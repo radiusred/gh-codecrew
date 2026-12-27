@@ -755,10 +755,15 @@ carries no `cc:needs-decision`; every gate raised on it has a
 `**Gate resolved:**` answer; the caller is the seat that started it — the
 login in the latest `**Started by**` record, the same login with the `[bot]`
 suffix ignored, or the same routed seat, a team-held role being any member; a
-pull request closes the task; its CI checks exist and are green; the reviewer
+pull request closes the task; it merges into the repository's default branch;
+its CI checks exist and are green; the reviewer
 role's holder has approved when that role routes to a distinct principal, and
-otherwise any non-doer has; and GitHub's own required-review rule counts the
-approval. The merge is a request GitHub decides: the verb asks GitHub's
+otherwise any non-doer has; that approval is on the pull request's current
+head; and GitHub's own required-review rule counts the
+approval. An approval given before a later push does not count, whether or
+not the repository has a rule that dismisses it. `--operator-confirm`, where
+the solo tier allows it, answers for the current head and needs no approval
+on it; `--bypass` waives neither the base nor the head. The merge is a request GitHub decides: the verb asks GitHub's
 merge endpoint (`PUT /repos/{owner}/{repo}/pulls/{n}/merge`, rebase, pinned
 to the head commit the gates read), so a ruleset bypass the caller holds is
 honoured, and anything GitHub refuses — a rule the caller cannot bypass, a
@@ -807,7 +812,8 @@ it, and deletes the local task branch. Nothing after the merge refuses.
 
 **Reads.** The pointer and, from a spoke, the hub's routing table; the task
 issue, its labels and comments; the pull requests that close it, their
-checks, reviews, review decision, base branch and merge state; the closing
+checks, reviews and the commit each was made on, review decision, base
+branch and merge state; the repository's default branch; the closing
 references GitHub parsed from the pull request body; the rules in force on
 the base branch (`GET /repos/{owner}/{repo}/rules/branches/{branch}`) and
 the check runs and commit statuses on the pull request's head; after the
@@ -844,7 +850,8 @@ closed. [`GATED`](SPEC.md#10-the-cli) — the task carries `cc:needs-decision`.
 removed with no `**Gate resolved:**` comment answering it.
 [`NOT_OWNER`](SPEC.md#10-the-cli) — the caller is not the seat that started
 the task, or nothing records a start. [`NO_PR`](SPEC.md#10-the-cli) — no open
-pull request closes the task.
+pull request closes the task. [`WRONG_BASE`](SPEC.md#10-the-cli) — it merges
+into a branch other than the repository's default branch.
 [`NO_CHECKS_PERMISSION`](SPEC.md#10-the-cli) — the caller's installation
 token cannot read the pull request's checks at all.
 [`NO_CHECKS`](SPEC.md#10-the-cli) — the pull request reports no checks; a
@@ -859,6 +866,9 @@ running. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
 [`NO_HOLDER_REVIEW`](SPEC.md#10-the-cli) — the reviewer seat's holder has not
 approved. [`NO_NONDOER_APPROVAL`](SPEC.md#10-the-cli) — the reviewer seat is
 operator-held and no non-author has approved.
+[`APPROVAL_STALE`](SPEC.md#10-the-cli) — the approval was given on an earlier
+commit than the pull request's current head: the reviewer goes back for what
+was pushed since.
 [`REVIEW_NOT_COUNTED`](SPEC.md#10-the-cli) — the protocol's review gate
 passed and GitHub's own required-review rule has not; the detail names the
 supported paths. [`SELF_CONFIRM`](SPEC.md#10-the-cli) — `--operator-confirm`
