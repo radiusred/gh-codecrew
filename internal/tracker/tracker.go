@@ -172,6 +172,13 @@ type PR struct {
 	StaleApprovals []Approval
 }
 
+// OpenPR is an open pull request as a listing returns it.
+type OpenPR struct {
+	Number  int
+	BaseRef string
+	Body    string
+}
+
 // Approval is one login's approving review and the commit it was made on.
 type Approval struct {
 	Login  string
@@ -273,6 +280,10 @@ type Tracker interface {
 	// ClosingPRs returns numbers of PRs that will close (or closed) the
 	// issue, in the issue's own repo.
 	ClosingPRs(ref IssueRef, includeClosed bool) ([]int, error)
+	// OpenPRs lists a repo's open pull requests with their bodies and bases.
+	// It is how a PR ClosingPRs cannot see is found: GitHub ignores the
+	// closing keyword of a PR into any branch but the default one.
+	OpenPRs(repo string) ([]OpenPR, error)
 	// PRInfo fetches the gate-relevant state of one PR.
 	PRInfo(repo string, number int) (PR, error)
 	// ClosingReferences lists the issues GitHub itself will close when this
@@ -961,6 +972,28 @@ func UnresolvedGates(comments []Comment) []Comment {
 		}
 	}
 	return open
+}
+
+// closingWords matches a closing keyword and the issue it closes, as GitHub
+// reads one in prose: #12, owner/repo#12, or the issue's URL. Its groups are
+// the repo of the short form, the repo of the URL, and the number.
+var closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+` +
+	`(?:([\w.-]+/[\w.-]+)?#|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`)
+
+// SaysItCloses reports whether a pull request body in the task's own repo
+// asks for the task to be closed. It is what the author wrote, not what
+// GitHub will do: ClosingReferences answers that, and nothing merges on this.
+func SaysItCloses(body string, task IssueRef) bool {
+	for _, m := range closingWords.FindAllStringSubmatch(StripCode(NormalizeLineEndings(body)), -1) {
+		repo := m[1] + m[2]
+		if repo == "" {
+			repo = task.Repo
+		}
+		if strings.EqualFold(repo, task.Repo) && m[3] == strconv.Itoa(task.Number) {
+			return true
+		}
+	}
+	return false
 }
 
 // StartRecord is the exact comment task start posts for every start; a

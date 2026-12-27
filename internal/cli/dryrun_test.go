@@ -23,6 +23,10 @@ type finishFake struct {
 	viewer    string
 	prs       []int
 	pr        tracker.PR
+	onRead    func(n int) error // called before each PRInfo answers, with its count: moves f.pr along
+	prReads   int
+	open      []tracker.OpenPR // the repo's open pull requests
+	openErr   error
 	closes    []tracker.TitledIssue // what GitHub says the PR would close
 	closesErr error                 // when set, what the closing-references read fails with
 	writes    []string
@@ -82,7 +86,16 @@ func (f *finishFake) CloseIssue(ref tracker.IssueRef, c string) error {
 func (f *finishFake) Comments(tracker.IssueRef) ([]tracker.Comment, error) { return f.comments, nil }
 func (f *finishFake) Viewer() (string, error)                              { return f.viewer, nil }
 func (f *finishFake) ClosingPRs(tracker.IssueRef, bool) ([]int, error)     { return f.prs, nil }
-func (f *finishFake) PRInfo(string, int) (tracker.PR, error)               { return f.pr, nil }
+func (f *finishFake) OpenPRs(string) ([]tracker.OpenPR, error)             { return f.open, f.openErr }
+func (f *finishFake) PRInfo(string, int) (tracker.PR, error) {
+	f.prReads++
+	if f.onRead != nil {
+		if err := f.onRead(f.prReads); err != nil {
+			return tracker.PR{}, err
+		}
+	}
+	return f.pr, nil
+}
 func (f *finishFake) ClosingReferences(string, int) ([]tracker.TitledIssue, error) {
 	if f.closesErr != nil {
 		return nil, f.closesErr
