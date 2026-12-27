@@ -701,6 +701,16 @@ func TestWaitHeedsTheLastLook(t *testing.T) {
 		"one failed, one runs": {"CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed beside running") }},
 		"a check runs again":   {"CHECKS_PENDING", func(f *finishFake) { setChecks(f, "running") }},
 		"the head moved":       {"HEAD_MOVED", func(f *finishFake) { f.pr.HeadSHA = "def" }},
+		"the base moved":       {"WRONG_BASE", func(f *finishFake) { f.pr.BaseRef = "other" }},
+		"the PR was closed":    {"NO_PR", func(f *finishFake) { f.pr.Open = false }},
+		"approval withdrawn":   {"NO_HOLDER_REVIEW", func(f *finishFake) { f.pr.ApprovedBy = []string{"passerby"} }},
+		"approval gone stale": {"APPROVAL_STALE", func(f *finishFake) {
+			f.pr.ApprovedBy, f.pr.StaleApprovals = nil, []tracker.Approval{{Login: "myorg-reviewy[bot]", Commit: "0ld"}}
+		}},
+		"GitHub stops counting it": {"REVIEW_NOT_COUNTED", func(f *finishFake) { f.pr.ReviewDecision = "REVIEW_REQUIRED" }},
+		"a person comments": {"PR_COMMENTED", func(f *finishFake) {
+			f.prComments = []tracker.Comment{{Author: "davison", URL: "u"}}
+		}},
 	} {
 		fakeClock(t)
 		f := runningFinish()
@@ -716,5 +726,119 @@ func TestWaitHeedsTheLastLook(t *testing.T) {
 		_, err := finishWaiting(f, crewRoles, finishOptions{})
 		t.Log(name)
 		wantRefused(t, f, err, tc.code)
+	}
+}
+
+// The task is read at the last look too: a gate a human raised, or a close.
+func TestWaitReadsTheTaskAtTheLastLook(t *testing.T) {
+	for code, change := range map[string]func(*finishFake){
+		"GATED":  func(f *finishFake) { f.task.Labels = append(f.task.Labels, tracker.LabelNeedsDecision) },
+		"CLOSED": func(f *finishFake) { f.task.Closed = true },
+	} {
+		fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == 4 { // the gates read the task before this
+				change(f)
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		wantRefused(t, f, err, code)
+	}
+}
+
+// readyToBypass passes every gate after a wait, for an operator whose
+// finish posts two comments first.
+func readyToBypass() *finishFake {
+	f := runningFinish()
+	f.viewer, f.pr.ReviewDecision = "davison", "REVIEW_REQUIRED"
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	return f
+}
+
+// The verb's own comments are a person's by their author, and do not stop
+// it; the operator's next words under the same login do.
+func TestWaitTellsItsOwnCommentsFromTheOperators(t *testing.T) {
+	fakeClock(t)
+	f := readyToBypass()
+	if _, err := finishWaiting(f, crewRoles, finishOptions{bypass: true}); err != nil || len(f.merged) != 1 || len(f.prComments) != 2 {
+		t.Errorf("err %v, merged %v, comments %v", err, f.merged, f.prComments)
+	}
+
+	f = readyToBypass()
+	f.onComment = func() {
+		if len(f.prComments) == 2 {
+			f.prComments = append(f.prComments, tracker.Comment{Author: "davison", Body: "Review it all again.", URL: "reopen"})
+		}
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{bypass: true})
+	if err == nil || !strings.Contains(err.Error(), "refused[PR_COMMENTED]") || !strings.Contains(err.Error(), "reopen") || len(f.merged) != 0 {
+		t.Errorf("err %v, merged %v", err, f.merged)
+	}
+}
+
+// A comment that uses up the limit is the last thing the verb writes.
+func TestWaitWritesNothingPastTheLimit(t *testing.T) {
+	slept := fakeClock(t)
+	f := readyToBypass()
+	f.onComment = func() { *slept += 20 * time.Second }
+	_, err := finishWaiting(f, crewRoles, finishOptions{bypass: true, timeout: 70 * time.Second})
+	if err == nil || !strings.Contains(err.Error(), "refused[CHECKS_PENDING]") {
+		t.Errorf("err = %v", err)
+	}
+	if len(f.writes) != 1 || len(f.merged) != 0 {
+		t.Errorf("wrote %v, merged %v", f.writes, f.merged)
+	}
+}
+
+// Finishing on an approval posts no confirmation, so --operator-confirm does
+// not stand in for one withdrawn at the last look: nothing would record it.
+func TestWaitDoesNotConfirmWithoutARecord(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.viewer, f.pr.ApprovedBy, f.pr.ReviewDecision = "davison", []string{"passerby"}, ""
+	f.comments = []tracker.Comment{{Author: "davison", Body: tracker.StartRecord("davison")}}
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 5 {
+			f.pr.ApprovedBy = nil
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, nil, finishOptions{operatorConfirm: true})
+	wantRefused(t, f, err, "NO_NONDOER_APPROVAL")
+}
+
+// A read that hangs at the last look ends the verb, and merges nothing.
+func TestWaitLeavesALastLookThatHangs(t *testing.T) {
+	fakeClock(t)
+	hang := make(chan struct{})
+	prev := expire
+	expire = func(time.Duration) <-chan time.Time { return prev(200 * time.Millisecond) }
+	t.Cleanup(func() { close(hang); expire = prev })
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 5 {
+			<-hang
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	if err == nil || !strings.Contains(err.Error(), "did not answer within 1m") || len(f.merged) != 0 || len(f.writes) != 0 {
+		t.Errorf("err %v, merged %v, wrote %v", err, f.merged, f.writes)
 	}
 }

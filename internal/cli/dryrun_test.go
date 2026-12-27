@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ type finishFake struct {
 	comments      []tracker.Comment
 	prComments    []tracker.Comment // the pull request's own
 	prCommentsErr error
+	onComment     func() // called as each comment the verb posts returns
 	onComments    func() // called before each read of the PR's comments answers
 	viewer        string
 	team          []string // the members of any team asked for
@@ -116,8 +118,14 @@ func (f *finishFake) ClosingReferences(string, int) ([]tracker.TitledIssue, erro
 	}
 	return f.closes, nil
 }
-func (f *finishFake) Comment(_ tracker.IssueRef, body string) error {
+func (f *finishFake) Comment(ref tracker.IssueRef, body string) error {
 	f.writes = append(f.writes, "comment: "+firstLine(body))
+	if ref.Number == f.pr.Number {
+		f.prComments = append(f.prComments, tracker.Comment{Author: f.viewer, Body: body, URL: fmt.Sprintf("own-%d", len(f.writes)), Created: now()})
+	}
+	if f.onComment != nil {
+		f.onComment()
+	}
 	return nil
 }
 func (f *finishFake) MergePR(_ string, n int, sha string) error {
