@@ -85,7 +85,8 @@ Then, every run:
   approval must be on the PR's current head, since nothing else has been
   read; name that commit, so a push that lands meanwhile stops the merge:
   `gh pr merge <n> --rebase --match-head-commit <the approved commit>`. In
-  pure solo it is the commit the operator confirmed.
+  pure solo it is the commit the operator's confirmation names; one that
+  names none does not count.
 - **Plan before the first commit.** Write or update the Plan section of the
   task issue: intended changes, requirement IDs covered, ask-the-human points.
   Trivial tasks get trivial plans, never absent ones.

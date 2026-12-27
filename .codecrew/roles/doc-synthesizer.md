@@ -79,9 +79,9 @@ slug from `roles.doc-synthesizer.identity` (`app:<slug>`).
   that is on the PR and the checks it reports are green, you rebase-merge
   it yourself and delete the branch (`gh pr merge <n> --rebase
   --delete-branch --match-head-commit <the approved commit>`): the approval
-  must be on the PR's current head, or in pure solo the operator confirmed
-  that commit, and naming it stops the merge if a push lands meanwhile. You
-  are the owner of its review loop, and the one seat
+  must be on the PR's current head, or in pure solo the operator's
+  confirmation must name that commit, and naming it stops the merge if a push
+  lands meanwhile. You are the owner of its review loop, and the one seat
   that merges it. Every changes request gets a push or an answer from you, as
   in the implementer contract. Read the PR's comments right before you merge:
   if the operator has reopened the whole PR, merge only on an approval that

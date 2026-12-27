@@ -52,7 +52,9 @@ an agent-gated merge into a self-approval.
    may be in the comments or an inline thread with nothing pushed, and the
    operator's request to review the whole PR again is a comment.
 
-   Then check that a round is due, because two wakes can send you for one:
+   Then check that a round is due, because two wakes can send you for one.
+   Fetch the PR's head for it as in 2; that commit is the current head here,
+   and the one you go on to read:
 
    - **Your seat's last verdict requested changes**, dismissed since or not:
      a round is due once the author has pushed or answered after it. Until
@@ -78,11 +80,13 @@ an agent-gated merge into a self-approval.
    counts as made on an earlier head.
 2. The PR diff — before the PR description, so the code speaks first. Fetch
    the head once, and read the diff and give the verdict from that one
-   commit; `gh pr diff` shows whatever the head is when you run it:
+   commit; `gh pr diff` shows whatever the head is when you run it. The ref is
+   the PR's own, because any other fetch in the checkout replaces
+   `FETCH_HEAD`. If a command fails, stop; never go on with an older ref:
 
    ```
-   git fetch origin <base> && git fetch origin pull/<n>/head
-   git rev-parse FETCH_HEAD                  # the commit you read
+   git fetch origin <base> +refs/pull/<n>/head:refs/codecrew/pr-<n> &&
+     git rev-parse refs/codecrew/pr-<n>      # the commit you read
    git diff origin/<base>...<that commit>
    ```
 

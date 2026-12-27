@@ -370,13 +370,20 @@ Land both on the light path the protocol gives the record ([SPEC
 §4](../SPEC.md#housekeeping)): no task this time — a `docs:` commit
 referencing the milestone issue, a PR whose body names that issue without a
 closing keyword (the close closes it, not the merge), a clean-context review
-as in step 5, then your operator confirmation comment on the PR — you are
-the author and there is no one independent to approve it — and a rebase
-merge. `task finish --operator-confirm` is not involved: there is no task
-for it to finish, so you post the comment yourself, in the form it posts:
+as in step 5, then your own read of the diff and your operator confirmation
+comment on the PR, naming the commit you read — you are the author and there
+is no one independent to approve it — and a rebase merge. `task finish --operator-confirm` is not involved: there is no task
+for it to finish, so you post the comment yourself, in the form it posts, with the
+commit added. Get the commit before you read, and read that one (4 is your
+record PR's number):
+
+```sh
+git fetch origin main +refs/pull/4/head:refs/codecrew/pr-4 && git rev-parse refs/codecrew/pr-4
+git diff origin/main...<commit>
+```
 
 ```markdown
-**Operator confirmation:** reviewed and accepted by @<your-login> as both author and operator (pure solo tier, SPEC §5) — no independent principal exists in this project.
+**Operator confirmation:** `<commit>` reviewed and accepted by @<your-login> as both author and operator (pure solo tier, SPEC §5) — no independent principal exists in this project.
 ```
 
 Nothing checks that comment's wording; it is the record that you looked
@@ -386,8 +393,8 @@ before merging. Then merge it yourself:
 gh pr merge 4 --rebase --delete-branch --match-head-commit <commit>
 ```
 
-4 is your record PR's number, and `<commit>` is the full hash of the commit
-you confirmed: a push that lands after it stops the merge.
+`<commit>` is the full hash from your confirmation, never looked up again: a
+push that landed after you read stops the merge.
 
 The roadmap lists finished milestones; `gh codecrew status` reports the
 open one.
