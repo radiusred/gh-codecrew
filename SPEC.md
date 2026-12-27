@@ -435,7 +435,7 @@ it enforces in addition:
 |---|---|
 | Routed to a distinct principal (`app:`, `user:`, `team:`) | That holder's approval. Other approvals do not count — the rule `task finish` applies as `NO_HOLDER_REVIEW`. |
 | Operator-held (`~`), the PR authored by someone else (an App-held seat, a colleague) | A non-author human's approval — the rule `task finish` applies as `NO_NONDOER_APPROVAL`. |
-| Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
+| Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists, and naming the commit the operator read. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
 
 In every case the approval, or in pure solo the confirmation, is for the PR's
 current head, and the repository's checks are green where it reports any. The
