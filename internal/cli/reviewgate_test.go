@@ -203,3 +203,23 @@ func TestFinishNamesAnApprovalWithNoCommit(t *testing.T) {
 		t.Errorf("refusal = %v", r)
 	}
 }
+
+// Run from the hub on a spoke's task, the command the refusal gives must
+// reach the spoke's PR: the hub may have one with the same number.
+func TestWrongBaseNamesTheSpokesPR(t *testing.T) {
+	want := "gh pr edit 9 --repo o/spoke --base main"
+	spoke := func() *finishFake {
+		f := cleanFinish()
+		f.task.Ref.Repo, f.pr.Repo, f.pr.BaseRef = "o/spoke", "o/spoke", "release/1"
+		return f // finishCtx runs the verb in o/r, the hub
+	}
+	if r := finishRefusal(t, spoke(), crewRoles, false, false); r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, want) {
+		t.Errorf("refusal = %v", r)
+	}
+	f := spoke()
+	f.prs = nil
+	f.open = []tracker.OpenPR{{Number: 9, BaseRef: "release/1", Body: "Closes #7"}}
+	if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, want) {
+		t.Errorf("found by its body: %v", r)
+	}
+}
