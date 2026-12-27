@@ -40,11 +40,14 @@ read every seat's credentials through its own 401
    have queued for minutes; if a dispatch already covers the transition, do
    nothing and say so in one line (#164, finding 53). The same goes for
    sending the reviewer to a head on which its seat has already approved or
-   requested changes, unless something since that verdict calls for another
-   round: the PR's author answered a changes request, a gate raised on the
-   work was resolved, or the operator reopened the whole PR. Each of these
-   is one dispatch. A review by anyone else, or a comment-only one, is
-   not a verdict here.
+   requested changes, unless something that verdict did not take in calls
+   for another round: the PR's author answered a changes request, a gate
+   raised on the work was resolved, or the operator reopened the whole PR.
+   Each of these is one dispatch. One that arrives while a review is in
+   flight waits for that review to land, never beside it, and is then still
+   due unless the review took it in; a reopening is taken in only by a
+   review that links the operator's comment. A review by anyone else, or a
+   comment-only one, is not a verdict here.
 
 ## Obligations
 
@@ -116,7 +119,9 @@ read every seat's credentials through its own 401
   it: name the PR and the head, not new ground to cover. Only the operator
   reopens the whole PR, in a comment on it; then the reviewer goes again,
   even on a head it approved, and that approval sends nothing to
-  `task finish` until the new verdict is in. Approved → **the seat that started
+  `task finish` until the new verdict is in. An owner already dispatched to
+  finish checks for this itself, by its own contract, and hands back.
+  Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
   `NOT_OWNER` (#164, finding 58;
@@ -139,6 +144,7 @@ read every seat's credentials through its own 401
   |------|-------------|---------------------|
   | implementer | PR opened; a fix pushed | GitHub's event — no hand-back |
   | implementer or doc-synthesizer | findings answered on the PR, nothing pushed | hand-back naming the PR — no push event follows |
+  | the operator | the whole PR reopened, in a comment on it | the operator wakes you, naming the PR — the seats' webhooks do not carry a comment |
   | reviewer | review posted | GitHub's event — no hand-back |
   | the task's owner | `task finish` merged | the merge event where it is routed to you; otherwise one hand-back naming repository and milestone |
   | implementer | plan written | hand-back — GitHub emits nothing |

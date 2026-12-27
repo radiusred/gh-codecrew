@@ -748,7 +748,8 @@ App creation). v1 roles:
   serious defect an earlier round missed; the rest is a non-blocking note.
   In every later round the reviewer first reads all its seat's earlier reviews
   on the PR, whether or not it remembers them. Only the operator reopens the
-  whole PR, in a comment on it
+  whole PR, in a comment on it. An approval given before that comment then
+  merges nothing, and the seat that merges looks for it first
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
@@ -764,8 +765,7 @@ App creation). v1 roles:
   table, owns the review loop in both directions (reviewer on a PR,
   implementer on changes requested, the reviewer again once the findings are
   fixed or answered or the operator reopens the whole PR, the task's owner on
-  approval) with a brief that never
-  widens a later round, raises
+  approval) with a brief that never widens a later round, raises
   the gates only a human can answer, and drives `milestone evidence` and
   `milestone close`. It never writes code, reviews, QA verdicts or merges; its
   App holds contents: read, issues: write, pull requests: read and
