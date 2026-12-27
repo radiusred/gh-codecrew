@@ -123,7 +123,7 @@ func TestServeFlow(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		code, err := serveFlow(l, manifest, target, 5*time.Second)
+		code, err := serveFlow(l, manifest, target, "st4te", 5*time.Second)
 		done <- result{code, err}
 	}()
 
@@ -134,14 +134,26 @@ func TestServeFlow(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if !strings.Contains(string(page), target) {
+	if !strings.Contains(string(page), target+"?state=st4te") {
 		t.Errorf("form page missing target %q:\n%s", target, page)
 	}
 	if !strings.Contains(string(page), "myorg-testy") {
 		t.Errorf("form page missing manifest content:\n%s", page)
 	}
 
-	if _, err := http.Get(base + "/callback?" + url.Values{"code": {"tempcode123"}}.Encode()); err != nil {
+	// A code without this run's state is somebody else's: refused, and the
+	// flow keeps waiting for its own.
+	for _, foreign := range []url.Values{{"code": {"foreign"}}, {"code": {"foreign"}, "state": {"wrong"}}} {
+		resp, err := http.Get(base + "/callback?" + foreign.Encode())
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("callback %v status = %d, want 400", foreign, resp.StatusCode)
+		}
+	}
+	if _, err := http.Get(base + "/callback?" + url.Values{"code": {"tempcode123"}, "state": {"st4te"}}.Encode()); err != nil {
 		t.Fatal(err)
 	}
 	r := <-done
@@ -158,8 +170,8 @@ func TestServeFlowRejectsCodelessCallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go serveFlow(l, []byte("{}"), "t", 2*time.Second)
-	resp, err := http.Get(fmt.Sprintf("http://%s/callback", l.Addr()))
+	go serveFlow(l, []byte("{}"), "t", "s", 2*time.Second)
+	resp, err := http.Get(fmt.Sprintf("http://%s/callback?state=s", l.Addr()))
 	if err != nil {
 		t.Fatal(err)
 	}

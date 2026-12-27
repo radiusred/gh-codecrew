@@ -123,8 +123,8 @@ rejects, harmlessly, since a ping fires nothing (finding 60 below). Mint
 with the hook if the App will ever listen: an App minted without one has
 no hook configuration GitHub's API can create — see "The receiver side".
 
-When the guided flow can't serve (no browser at hand, an enterprise
-quirk), the manual ritual it automates — one App per role:
+When the guided flow can't serve (an enterprise quirk, say; for a machine with
+no browser, see [below](#creating-the-apps-on-a-headless-machine)), the manual ritual it automates — one App per role:
 
 1. **Create the App, owned by the org** (Org → Settings → Developer settings
    → GitHub Apps → New GitHub App). Homepage URL can be anything; deactivate
@@ -205,6 +205,35 @@ quirk), the manual ritual it automates — one App per role:
 5. **Route the role** in the hub's `.codecrew/config.yml`, in the typed
    form: `roles.<role>.identity: app:<app-slug>`. (`identity new` writes
    this for you unless you passed `--no-route`.)
+
+### Creating the Apps on a headless machine
+
+Run `identity new` on the machine the crew will work on, even if it has no
+browser: the private key is then written where it is used and never copied.
+On the machine that has the browser, forward one port and leave it open:
+
+```
+ssh -L 8765:127.0.0.1:8765 crew-machine
+```
+
+In that session, once per role:
+
+```
+gh codecrew identity new implementer --name myorg-coder --owner myorg --no-route --port 8765
+```
+
+Open the `http://127.0.0.1:8765` it prints in the browser, signed in to GitHub
+as someone who may create Apps for the owner. Use the same number on both
+sides of the forward, because GitHub sends the browser back to that address.
+The next role can start as soon as the last one ends.
+
+With `--owner` and `--no-route` both given, no GitHub sign-in or token is
+needed, so a new machine can create its first App. Routing is then yours to
+write: the verb prints the line for the hub's `.codecrew/config.yml`. The key
+and the stub are readable by your user alone, in a folder only that user can
+enter. If `~/.config/codecrew/` was already there and open to others, it is
+narrowed and the output says so. An agent that runs as a different user and
+reads a key from that folder loses access to it then.
 
 ### Acting as the App
 

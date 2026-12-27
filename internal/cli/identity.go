@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"html/template"
@@ -11,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/radiusred/gh-codecrew/internal/config"
@@ -162,15 +167,66 @@ func stubPath(configDir, slug string) string {
 	return filepath.Join(configDir, "codecrew", slug+".json")
 }
 
+// preparePrivateDir makes dir a folder only its user can enter, whatever the
+// umask, creating it if it is absent. narrowed is the mode a folder that was
+// already there had, when that let anyone else in; it is 0 otherwise. A
+// folder that stays open to others, because it is someone else's or its
+// filesystem keeps no modes, is an error. Windows has no such modes: the
+// folder is made and nothing is claimed about it.
+func preparePrivateDir(dir string) (narrowed os.FileMode, err error) {
+	before, statErr := os.Stat(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, err
+	}
+	if runtime.GOOS == "windows" {
+		return 0, nil
+	}
+	if statErr == nil && before.Mode().Perm()&0o077 != 0 {
+		narrowed = before.Mode().Perm()
+	}
+	if statErr != nil || before.Mode().Perm() != 0o700 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return 0, fmt.Errorf("the credentials folder cannot be made private to you: %w", err)
+		}
+	}
+	after, err := os.Stat(dir)
+	if err != nil {
+		return 0, err
+	}
+	if mode := after.Mode().Perm(); mode != 0o700 {
+		return 0, fmt.Errorf("the credentials folder %s cannot be made private to you: its mode stays %04o", dir, mode)
+	}
+	return narrowed, nil
+}
+
+// writePrivate writes a file only its user can read. The mode is set before
+// the content goes in, so a file that already exists with a wider one never
+// holds the new content while others can open it.
+func writePrivate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
 // writeCredentials stores what the conversion returned and must persist:
-// the private key (0600) and the credential stub. Secrets other than the
-// key are never written.
+// the private key and the credential stub, both 0600 in a 0700 folder.
+// Secrets other than the key are never written.
 func writeCredentials(configDir string, creds *appCreds, now time.Time) (key, stub string, err error) {
 	key = pemPath(configDir, creds.Slug, now)
-	if err := os.MkdirAll(filepath.Dir(key), 0o755); err != nil {
+	if _, err := preparePrivateDir(filepath.Dir(key)); err != nil {
 		return "", "", err
 	}
-	if err := os.WriteFile(key, []byte(creds.PEM), 0o600); err != nil {
+	if err := writePrivate(key, []byte(creds.PEM)); err != nil {
 		return "", "", err
 	}
 	stub = stubPath(configDir, creds.Slug)
@@ -180,7 +236,7 @@ func writeCredentials(configDir string, creds *appCreds, now time.Time) (key, st
 	if err != nil {
 		return "", "", err
 	}
-	if err := os.WriteFile(stub, append(data, '\n'), 0o644); err != nil {
+	if err := writePrivate(stub, append(data, '\n')); err != nil {
 		return "", "", err
 	}
 	return key, stub, nil
@@ -201,13 +257,22 @@ var formPage = template.Must(template.New("form").Parse(`<!DOCTYPE html>
 // serveFlow runs the loopback half of the manifest flow on l: serves the
 // form at /, receives GitHub's redirect at /callback, and returns the
 // temporary code. Blocks until the callback arrives or timeout passes.
-func serveFlow(l net.Listener, manifestJSON []byte, target string, timeout time.Duration) (string, error) {
+// GitHub returns the state the form carried, and a callback without it is
+// refused: the port can be one a caller names, and any page the operator has
+// open could otherwise send a code of its own to it, for an App that is not
+// theirs.
+func serveFlow(l net.Listener, manifestJSON []byte, target, state string, timeout time.Duration) (string, error) {
+	target += "?state=" + state
 	codes := make(chan string, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		formPage.Execute(w, struct{ Target, Manifest string }{target, string(manifestJSON)})
 	})
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") != state {
+			http.Error(w, "not the answer to this run's request", http.StatusBadRequest)
+			return
+		}
 		code := r.URL.Query().Get("code")
 		if code == "" {
 			http.Error(w, "missing code", http.StatusBadRequest)
@@ -321,8 +386,11 @@ type identityNewDeps struct {
 	ownerType func(owner string) (string, error)
 	flow      func(manifestJSON []byte, target string, w io.Writer) (code string, err error)
 	convert   func(code string) (*appCreds, error)
-	configDir func() (string, error)
-	now       func() time.Time
+	// The same two calls without credentials, for a machine that has none.
+	anonOwnerType func(owner string) (string, error)
+	anonConvert   func(code string) (*appCreds, error)
+	configDir     func() (string, error)
+	now           func() time.Time
 }
 
 func liveIdentityNewDeps() identityNewDeps {
@@ -341,11 +409,26 @@ func liveIdentityNewDeps() identityNewDeps {
 		ownerType: func(owner string) (string, error) {
 			return tracker.GitHub{}.AccountType(owner)
 		},
-		flow:      nil, // the live loopback flow; a test supplies one
-		convert:   func(code string) (*appCreds, error) { return convertManifest(code) },
-		configDir: os.UserConfigDir,
-		now:       time.Now,
+		flow:          nil, // the live loopback flow; a test supplies one
+		convert:       func(code string) (*appCreds, error) { return convertManifest(code) },
+		anonOwnerType: tracker.AnonymousGitHub{}.AccountType,
+		anonConvert:   tracker.AnonymousGitHub{}.AppManifestConversion,
+		configDir:     os.UserConfigDir,
+		now:           time.Now,
 	}
+}
+
+// listenLoopback opens the page's listener on 127.0.0.1 alone: on port, or
+// on a random one when port is 0.
+func listenLoopback(port int) (net.Listener, error) {
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if port != 0 && errors.Is(err, syscall.EADDRINUSE) {
+		return nil, fmt.Errorf("port %d on 127.0.0.1 is already in use — stop what holds it or name another with --port", port)
+	}
+	if port != 0 && err != nil {
+		return nil, fmt.Errorf("cannot listen on --port %d: %w", port, err)
+	}
+	return l, err
 }
 
 func identityNew(w io.Writer, args []string) error {
@@ -363,8 +446,14 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 	withApproval := fs.Bool("with-approval-permission", false, "reviewer only: grant contents: write so the App's approvals satisfy required-review rules")
 	eventsFlag := fs.String("events", "", "with --with-webhook: comma-separated events to subscribe (default pull_request,pull_request_review; issues for gates)")
 	webhookSecret := fs.String("webhook-secret", "", "with --with-webhook: set the hook secret to the receiver's right after creation")
+	port := fs.Int("port", 0, "port on 127.0.0.1 the local page listens on (default: a random one)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	portGiven := false
+	fs.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
+	if portGiven && (*port < 1 || *port > 65535) {
+		return fmt.Errorf("--port %d is not a port: name one from 1 to 65535", *port)
 	}
 	if role == "" && fs.NArg() == 1 {
 		role = fs.Arg(0)
@@ -386,55 +475,87 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 		return fmt.Errorf("--webhook-secret applies with --with-webhook")
 	}
 
-	hub, hubDir, err := deps.hub()
-	if err != nil {
-		return err
+	// Before anything is asked of GitHub: a port that is taken is the
+	// caller's to fix first.
+	var l net.Listener
+	if deps.flow == nil {
+		var err error
+		if l, err = listenLoopback(*port); err != nil {
+			return err
+		}
+		defer l.Close()
 	}
-	if *owner == "" {
-		*owner, _, _ = strings.Cut(hub, "/")
+
+	// With the owner named and no routing asked for, the hub has nothing to
+	// add, and the calls that remain need no credentials: this is the form
+	// that works on a machine with no GitHub sign-in yet (#485).
+	var hubDir, homepage string
+	ownerTypeOf, convert := deps.ownerType, deps.convert
+	if *owner != "" && *noRoute {
+		homepage = tracker.AccountURL(*owner)
+		ownerTypeOf, convert = deps.anonOwnerType, deps.anonConvert
+	} else {
+		hub, dir, err := deps.hub()
+		if err != nil {
+			return err
+		}
+		if *owner == "" {
+			*owner, _, _ = strings.Cut(hub, "/")
+		}
+		hubDir, homepage = dir, tracker.RepoURL(hub)
 	}
-	ownerType, err := deps.ownerType(*owner)
+	ownerType, err := ownerTypeOf(*owner)
 	if err != nil {
 		return err
 	}
 
-	var code string
-	if deps.flow != nil {
-		// Test seam: the manifest without a live loopback address.
-		manifest, err := buildManifest(role, *name, tracker.RepoURL(hub), "http://127.0.0.1/callback", *withWebhook, *webhookURL, events, *withApproval)
-		if err != nil {
-			return err
-		}
-		manifestJSON, _ := json.Marshal(manifest)
-		if code, err = deps.flow(manifestJSON, tracker.AppManifestURL(*owner, ownerType), w); err != nil {
-			return err
-		}
-	} else {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return err
-		}
-		defer l.Close()
-		local := fmt.Sprintf("http://%s", l.Addr())
-		manifest, err := buildManifest(role, *name, tracker.RepoURL(hub), local+"/callback", *withWebhook, *webhookURL, events, *withApproval)
-		if err != nil {
-			return err
-		}
-		manifestJSON, err := json.Marshal(manifest)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(w, "open %s — it submits the manifest for %q to %s and GitHub asks you to confirm\n", local, *name, *owner)
-		fmt.Fprintln(w, "waiting for the browser flow…")
-		if code, err = serveFlow(l, manifestJSON, tracker.AppManifestURL(*owner, ownerType), time.Hour); err != nil {
-			return err
-		}
-	}
-	creds, err := deps.convert(code)
+	// Before the browser step too: the code GitHub answers with is good for
+	// one exchange, so a folder found unfit after it would cost the key.
+	configDir, err := deps.configDir()
 	if err != nil {
 		return err
 	}
-	configDir, err := deps.configDir()
+	credsDir := filepath.Join(configDir, "codecrew")
+	narrowed, err := preparePrivateDir(credsDir)
+	if err != nil {
+		return err
+	}
+	if narrowed != 0 {
+		fmt.Fprintf(w, "%s was open to other users (mode %04o) — it is now 0700, yours alone\n", credsDir, narrowed)
+	}
+
+	callback := "http://127.0.0.1/callback" // a test's flow has no live address
+	if l != nil {
+		callback = fmt.Sprintf("http://%s/callback", l.Addr())
+	}
+	manifest, err := buildManifest(role, *name, homepage, callback, *withWebhook, *webhookURL, events, *withApproval)
+	if err != nil {
+		return err
+	}
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	target := tracker.AppManifestURL(*owner, ownerType)
+	var code string
+	if deps.flow != nil {
+		code, err = deps.flow(manifestJSON, target, w)
+	} else {
+		if portGiven {
+			fmt.Fprintf(w, "browser on another machine? forward the port from there first: ssh -L %d:127.0.0.1:%d <this machine>\n", *port, *port)
+		}
+		fmt.Fprintf(w, "open http://%s — it submits the manifest for %q to %s and GitHub asks you to confirm\n", l.Addr(), *name, *owner)
+		fmt.Fprintln(w, "waiting for the browser flow…")
+		state := make([]byte, 16)
+		if _, err := rand.Read(state); err != nil {
+			return err
+		}
+		code, err = serveFlow(l, manifestJSON, target, hex.EncodeToString(state), time.Hour)
+	}
+	if err != nil {
+		return err
+	}
+	creds, err := convert(code)
 	if err != nil {
 		return err
 	}

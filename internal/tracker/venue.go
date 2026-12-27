@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/radiusred/gh-codecrew/internal/gh"
 )
@@ -26,9 +27,9 @@ import (
 // until a community asks for one (#194), so nothing here — no config key,
 // no flag, no constructor — names another.
 
-// AppAPIBase is the REST base for the App-JWT calls that cannot go through
-// gh: gh authenticates as a user or an installation, and an App signing
-// its own JWT is neither. A variable so tests point it at a local server.
+// AppAPIBase is the REST base for the calls that cannot go through gh: gh
+// authenticates as a user or an installation, and neither an App signing
+// its own JWT nor a caller with no credentials is one. A variable so tests point it at a local server.
 var AppAPIBase = "https://api.github.com"
 
 // AppCredentials is what the one-hour App-manifest conversion returns.
@@ -216,6 +217,63 @@ func (GitHub) AppRequest(client *http.Client, jwt, method, path string, body any
 	data, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, data, nil
 }
+
+// AnonymousGitHub makes the calls GitHub answers for anyone, with no
+// credentials at all. gh refuses to make a call without a token, so these do
+// not go through it: they are for a machine that has none yet, where the
+// first App is being created (#485).
+type AnonymousGitHub struct{}
+
+// anonymousJSON performs one uncredentialed REST call and reads its answer
+// into v. An answer other than want is an error carrying GitHub's own words.
+func anonymousJSON(v any, method, path string, want int) error {
+	req, err := http.NewRequest(method, AppAPIBase+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != want {
+		var refusal struct {
+			Message string `json:"message"`
+		}
+		json.Unmarshal(data, &refusal)
+		return fmt.Errorf("%s (HTTP %d)", refusal.Message, resp.StatusCode)
+	}
+	return json.Unmarshal(data, v)
+}
+
+// AccountType is GitHub.AccountType without credentials.
+func (AnonymousGitHub) AccountType(login string) (string, error) {
+	var acct struct {
+		Type string `json:"type"`
+	}
+	if err := anonymousJSON(&acct, http.MethodGet, "/users/"+url.PathEscape(login), http.StatusOK); err != nil {
+		return "", fmt.Errorf("looking up the account %q without credentials: %w", login, err)
+	}
+	return acct.Type, nil
+}
+
+// AppManifestConversion is GitHub.AppManifestConversion without credentials.
+func (AnonymousGitHub) AppManifestConversion(code string) (*AppCredentials, error) {
+	var creds AppCredentials
+	if err := anonymousJSON(&creds, http.MethodPost, "/app-manifests/"+url.PathEscape(code)+"/conversions", http.StatusCreated); err != nil {
+		return nil, fmt.Errorf("exchanging the manifest code without credentials: %w", err)
+	}
+	return &creds, nil
+}
+
+// AccountURL is an account's page.
+func AccountURL(login string) string { return "https://github.com/" + login }
 
 // RepoURL is a repository's page — the venue's own address for an
 // owner/repo.
