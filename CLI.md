@@ -825,8 +825,9 @@ naming the task, and close no issue, the task or another — by a closing
 keyword in its body or in a commit message, which a rebase merge carries to
 the default branch, or by a link made on GitHub. GitHub lists no more than 250
 of a pull request's commits, so one with that many refuses. All of this is
-asked again just before the merge. Code, and text in an HTML comment, does not
-link it. Every other gate is the same. After the merge the verb
+asked again just before the merge. The body is read as GitHub renders it, so a
+`Part of` line links the task when it starts a line of plain text there: not in
+code, an HTML comment, a quote, a heading, a table or struck text. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head
@@ -847,8 +848,8 @@ has written on the pull request since the verb was called, to the second
 ([`PR_COMMENTED`](SPEC.md#10-the-cli), with a link to it), because that may ask
 for another review and no gate reads it. It counts wherever it is written: a
 comment in the conversation, a submitted review, an inline comment or a reply
-in its thread, or an edit to one of these. Of the reviews only an approval
-without text does not count. Neither does what an App writes, nor a change to
+in its thread, or an edit to one of these. An approval or a
+dismissed review without text does not count. Neither does what an App writes, nor a change to
 the pull request's title or description. When every check is green, and still is 30 seconds later, the
 verb reads every gate and what is written again, the members of a team that holds
 a role included, and merges, pinned to the head it watched. The 30 seconds are
@@ -889,7 +890,7 @@ issue, its labels and comments; the pull requests that close it or, where
 none does, the repository's open ones; their checks, reviews and the commit each was made on, review decision, base
 branch and merge state; the repository's default branch; the closing
 references GitHub parsed from the pull request body; with `--piece`, that
-body and the pull request's commit messages; with `--wait`, the pull request's
+body as GitHub renders it and the pull request's commit messages; with `--wait`, the pull request's
 comments, reviews and inline comments; the rules in force on
 the base branch (`GET /repos/{owner}/{repo}/rules/branches/{branch}`) and
 the check runs and commit statuses on the pull request's head; after the

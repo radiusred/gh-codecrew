@@ -469,13 +469,21 @@ const commitListCap = 250
 // headline cut at 72 characters and the rest, which can split a reference.
 func (GitHub) PRText(repo string, number int) (PRText, error) {
 	var view struct {
-		Body    string `json:"body"`
-		Merged  bool   `json:"merged"`
-		Commits int    `json:"commits"`
+		Body     string  `json:"body"`
+		BodyHTML *string `json:"body_html"`
+		Merged   bool    `json:"merged"`
+		Commits  int     `json:"commits"`
 	}
 	path := fmt.Sprintf("repos/%s/pulls/%d", repo, number)
-	if err := gh.JSON(&view, "api", path); err != nil {
+	if err := gh.JSON(&view, "api", "-H", "Accept: application/vnd.github.full+json", path); err != nil {
 		return PRText{}, err
+	}
+	body := ""
+	switch {
+	case view.BodyHTML != nil:
+		body = shownText(*view.BodyHTML)
+	case view.Body != "":
+		return PRText{}, fmt.Errorf("GitHub did not render the body of %s#%d, so what it links is unknown", repo, number)
 	}
 	var commits []struct {
 		Commit struct {
@@ -485,7 +493,7 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 	if err := gh.JSON(&commits, "api", "--paginate", path+"/commits?per_page=100"); err != nil {
 		return PRText{}, err
 	}
-	text := PRText{Body: view.Body, Merged: view.Merged, Truncated: len(commits) >= commitListCap || len(commits) < view.Commits}
+	text := PRText{Body: body, Merged: view.Merged, Truncated: len(commits) >= commitListCap || len(commits) < view.Commits}
 	for _, c := range commits {
 		text.Commits = append(text.Commits, c.Commit.Message)
 	}
@@ -611,6 +619,7 @@ func (GitHub) Comments(ref IssueRef) ([]Comment, error) {
 		Body    string    `json:"body"`
 		URL     string    `json:"html_url"`
 		Created time.Time `json:"created_at"`
+		Updated time.Time `json:"updated_at"`
 		User    struct {
 			Login string `json:"login"`
 		} `json:"user"`
@@ -623,7 +632,7 @@ func (GitHub) Comments(ref IssueRef) ([]Comment, error) {
 	for i, c := range raw {
 		// The boundary, as in IssueBody: a comment body reaches the
 		// record scans with LF line endings whatever GitHub stored.
-		comments[i] = Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created}
+		comments[i] = Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created, Updated: c.Updated}
 	}
 	return comments, nil
 }
@@ -633,35 +642,104 @@ func (g GitHub) Discussion(pr IssueRef) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
-	type entry struct {
-		Body      string    `json:"body"`
-		State     string    `json:"state"`
-		URL       string    `json:"html_url"`
-		Created   time.Time `json:"created_at"`
-		Submitted time.Time `json:"submitted_at"`
-		User      struct {
+	reviews, err := reviewsWritten(pr)
+	if err != nil {
+		return nil, err
+	}
+	var inline []struct {
+		Body    string    `json:"body"`
+		URL     string    `json:"html_url"`
+		Created time.Time `json:"created_at"`
+		Updated time.Time `json:"updated_at"`
+		User    struct {
 			Login string `json:"login"`
 		} `json:"user"`
 	}
-	var reviews, inline []entry
-	path := fmt.Sprintf("repos/%s/pulls/%d/", pr.Repo, pr.Number)
-	if err := gh.JSON(&reviews, "api", "--paginate", path+"reviews?per_page=100"); err != nil {
+	if err := gh.JSON(&inline, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/comments?per_page=100", pr.Repo, pr.Number)); err != nil {
 		return nil, err
 	}
-	if err := gh.JSON(&inline, "api", "--paginate", path+"comments?per_page=100"); err != nil {
-		return nil, err
-	}
-	for _, r := range reviews {
-		silent := strings.TrimSpace(r.Body) == "" && (r.State == "APPROVED" || r.State == "DISMISSED")
-		if r.State == "PENDING" || silent {
-			continue
-		}
-		said = append(said, Comment{Author: r.User.Login, Body: NormalizeLineEndings(r.Body), URL: r.URL, Created: r.Submitted})
-	}
+	said = append(said, reviews...)
 	for _, c := range inline {
-		said = append(said, Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created})
+		said = append(said, Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created, Updated: c.Updated})
 	}
 	return said, nil
+}
+
+// reviewsWritten is Discussion's reviews. They are read through GraphQL,
+// because REST does not say when one was edited.
+func reviewsWritten(pr IssueRef) ([]Comment, error) {
+	owner, name, ok := strings.Cut(pr.Repo, "/")
+	if !ok {
+		return nil, fmt.Errorf("bad repo ref %q", pr.Repo)
+	}
+	const query = `
+query($owner: String!, $repo: String!, $num: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $num) {
+      reviews(first: 100, after: $after) {
+        nodes { state body url submittedAt lastEditedAt author { __typename login } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`
+	var said []Comment
+	for after := ""; ; {
+		var resp struct {
+			Data struct {
+				Repository struct {
+					PullRequest *struct {
+						Reviews struct {
+							Nodes []struct {
+								State     string    `json:"state"`
+								Body      string    `json:"body"`
+								URL       string    `json:"url"`
+								Submitted time.Time `json:"submittedAt"`
+								Edited    time.Time `json:"lastEditedAt"`
+								Author    struct {
+									Type  string `json:"__typename"`
+									Login string `json:"login"`
+								} `json:"author"`
+							} `json:"nodes"`
+							PageInfo struct {
+								HasNextPage bool   `json:"hasNextPage"`
+								EndCursor   string `json:"endCursor"`
+							} `json:"pageInfo"`
+						} `json:"reviews"`
+					} `json:"pullRequest"`
+				} `json:"repository"`
+			} `json:"data"`
+		}
+		args := []string{"api", "graphql", "-f", "query=" + query, "-f", "owner=" + owner, "-f", "repo=" + name, "-F", fmt.Sprintf("num=%d", pr.Number)}
+		if after != "" {
+			args = append(args, "-f", "after="+after)
+		}
+		if err := gh.JSON(&resp, args...); err != nil {
+			return nil, err
+		}
+		if resp.Data.Repository.PullRequest == nil {
+			return nil, fmt.Errorf("GitHub returned no pull request for %s", pr)
+		}
+		reviews := resp.Data.Repository.PullRequest.Reviews
+		for _, r := range reviews.Nodes {
+			silent := strings.TrimSpace(r.Body) == "" && (r.State == "APPROVED" || r.State == "DISMISSED")
+			if r.State == "PENDING" || silent {
+				continue
+			}
+			login := r.Author.Login
+			if r.Author.Type == "Bot" {
+				login += "[bot]" // as REST names an App, and GraphQL does not
+			}
+			said = append(said, Comment{Author: login, Body: NormalizeLineEndings(r.Body), URL: r.URL, Created: r.Submitted, Updated: r.Edited})
+		}
+		if !reviews.PageInfo.HasNextPage {
+			return said, nil
+		}
+		if reviews.PageInfo.EndCursor == after {
+			return nil, fmt.Errorf("GitHub did not page through the reviews of %s", pr)
+		}
+		after = reviews.PageInfo.EndCursor
+	}
 }
 
 func (GitHub) HasMilestoneDoc(repo string, n int) (bool, error) {

@@ -1,7 +1,9 @@
 package tracker
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -13,28 +15,18 @@ import (
 func TestPRTextPartOf(t *testing.T) {
 	task := IssueRef{Repo: "o/r", Number: 12}
 	for body, want := range map[string]bool{
-		"Part of #12":                                  true,
-		"Intro.\r\n\r\nPart of #12.\r\n":               true,
-		"- part of: o/r#12":                            true,
-		"**Part of #12**, the first half":              true,
-		"Part of https://github.com/o/r/issues/12":     true,
-		"Part of #11\nPart of #12":                     true,
-		"Part of #123":                                 false,
-		"Part of other/repo#12":                        false,
-		"Part of https://github.com/x/y/issues/12":     false,
-		"This is part of #12":                          false,
-		"See #12":                                      false,
-		"`Part of #12`":                                false,
-		"```\nPart of #12\n```":                        false,
-		"`Example only` Part of #12":                   false,
-		"``a ` b`` Part of #12":                        false,
-		"Part of `x` #12":                              false,
-		"Part of #12 `now`":                            true,
-		"<!-- Part of #12 -->":                         false,
-		"<!--\nPart of #12\n-->":                       false,
-		"<!--\nPart of #12":                            false,
-		"<!-- say what it is part of -->\nPart of #12": true,
-		"": false,
+		"Part of #12":                              true,
+		"Intro.\r\n\r\nPart of #12.\r\n":           true,
+		"- part of: o/r#12":                        true,
+		"**Part of #12**, the first half":          true,
+		"Part of https://github.com/o/r/issues/12": true,
+		"Part of #11\nPart of #12":                 true,
+		"Part of #123":                             false,
+		"Part of other/repo#12":                    false,
+		"Part of https://github.com/x/y/issues/12": false,
+		"This is part of #12":                      false,
+		"See #12":                                  false,
+		"":                                         false,
 	} {
 		if got := (PRText{Body: body}).PartOf(task); got != want {
 			t.Errorf("PartOf(%q) = %v, want %v", body, got, want)
@@ -68,8 +60,8 @@ func TestPRTextCloses(t *testing.T) {
 		}
 	}
 	// Code in a body is content; GitHub reads a commit message as plain text.
-	quoted := "`Closes #12`"
-	if (PRText{Body: quoted}).Closes(task.Repo) != nil {
+	quoted := "<p><code>Closes #12</code></p>"
+	if (PRText{Body: shownText(quoted)}).Closes(task.Repo) != nil {
 		t.Error("a quoted example in the body closes nothing")
 	}
 	if (PRText{Commits: []string{"feat: a\n\nCloses #12 `now`"}}).Closes(task.Repo) == nil {
@@ -99,16 +91,28 @@ func prTextGH(t *testing.T, view string, messages []string) *[]string {
 }
 
 func TestPRTextReadsBodyAndCommits(t *testing.T) {
-	calls := prTextGH(t, `{"body":"Part of #12","merged":true,"commits":2}`, []string{"feat: a\n\nCloses #12", "feat: b"})
+	calls := prTextGH(t, `{"body":"**Part** of #12","body_html":"<p><strong>Part</strong> of <a href=\"x\">#12</a></p>","merged":true,"commits":2}`, []string{"feat: a\n\nCloses #12", "feat: b"})
 	text, err := GitHub{}.PRText("o/r", 9)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.Body != "Part of #12" || !text.Merged || text.Truncated || !slices.Equal(text.Commits, []string{"feat: a\n\nCloses #12", "feat: b"}) {
+	if text.Body != "\nPart of #12\n" || !text.Merged || text.Truncated || !slices.Equal(text.Commits, []string{"feat: a\n\nCloses #12", "feat: b"}) {
 		t.Errorf("text = %+v", text)
 	}
-	if want := []string{"api repos/o/r/pulls/9", "api --paginate repos/o/r/pulls/9/commits?per_page=100"}; !slices.Equal(*calls, want) {
+	if want := []string{"api -H Accept: application/vnd.github.full+json repos/o/r/pulls/9", "api --paginate repos/o/r/pulls/9/commits?per_page=100"}; !slices.Equal(*calls, want) {
 		t.Errorf("calls = %q, want %q", *calls, want)
+	}
+}
+
+// A body that came without its rendering says nothing about what it links.
+func TestPRTextNeedsTheRenderedBody(t *testing.T) {
+	prTextGH(t, `{"body":"Part of #12"}`, nil)
+	if text, err := (GitHub{}).PRText("o/r", 9); err == nil {
+		t.Errorf("text = %+v", text)
+	}
+	prTextGH(t, `{"body":null,"body_html":null}`, nil)
+	if text, err := (GitHub{}).PRText("o/r", 9); err != nil || text.Body != "" {
+		t.Errorf("no body: %+v, err %v", text, err)
 	}
 }
 
@@ -127,11 +131,45 @@ func TestPRTextSaysWhenCommitsAreMissing(t *testing.T) {
 	}
 }
 
-// GitHub does not close what a code span parts from its keyword.
-func TestAClosingWordReachesNoRefPastCode(t *testing.T) {
-	task := IssueRef{Repo: "o/r", Number: 12}
-	if SaysItCloses("Closes `x` #12", task) || (PRText{Body: "Closes `x` #12"}).Closes("o/r") != nil {
-		t.Error("a ref past a code span was read as closed")
+// What GitHub itself renders each body to, as its Markdown endpoint returned
+// it: the line has to start a line of plain text there.
+func TestPartOfInWhatGitHubShows(t *testing.T) {
+	var cases []struct {
+		Name, Markdown, HTML string
+		PartOf               bool
+	}
+	data, err := os.ReadFile("testdata/rendered.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("%d cases, err %v", len(cases), err)
+	}
+	task := IssueRef{Repo: "radiusred/gh-codecrew", Number: 475}
+	for _, tc := range cases {
+		text := PRText{Body: shownText(tc.HTML)}
+		if got := text.PartOf(task); got != tc.PartOf {
+			t.Errorf("%s: PartOf(%q) = %v, shown as %q", tc.Name, tc.Markdown, got, text.Body)
+		}
+		if got := text.Closes(task.Repo) != nil; got != (tc.Name == "closes") {
+			t.Errorf("%s: %q closes: %v", tc.Name, tc.Markdown, got)
+		}
+	}
+}
+
+func TestShownText(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                     "",
+		`<a title="a > b">x</a> &lt;b&gt; <`:   "x <b> <",
+		"<p>a<br>\nb</p>":                      "\na\n\nb\n",
+		"<pre><code>a\n</code></pre>b":         strings.Repeat(codeMark, 4) + "b",
+		"<blockquote>a<br>b</blockquote>c":     "\n" + codeMark + "a\n" + codeMark + "b\nc",
+		"a <!-- <code> --> b":                  "a  b",
+		"</code>a <del>b</del>, then <s>c</s>": codeMark + "a " + codeMark + "b" + codeMark + ", then " + codeMark + "c" + codeMark,
+	} {
+		if got := shownText(in); got != want {
+			t.Errorf("shownText(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -140,27 +178,37 @@ func TestDiscussionReadsEveryPlaceAPersonWrites(t *testing.T) {
 	orig := gh.Command
 	t.Cleanup(func() { gh.Command = orig })
 	user := `"user":{"login":"davison"}`
+	page := func(more bool, reviews ...string) string {
+		return fmt.Sprintf(`{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[%s],"pageInfo":{"hasNextPage":%v,"endCursor":"next"}}}}}}`, strings.Join(reviews, ","), more)
+	}
 	review := func(n int, state, body string) string {
-		return fmt.Sprintf(`{"state":%q,"body":%q,"html_url":"review-%d","submitted_at":"2026-01-0%dT00:00:00Z",%s}`, state, body, n, n, user)
+		return fmt.Sprintf(`{"state":%q,"body":%q,"url":"review-%d","submittedAt":"2026-01-0%dT00:00:00Z","lastEditedAt":null,"author":{"__typename":"User","login":"davison"}}`, state, body, n, n)
 	}
 	answers := map[string]string{
-		"api --paginate repos/o/r/issues/9/comments?per_page=100": `[{"body":"said","html_url":"conversation","created_at":"2026-01-01T00:00:00Z",` + user + `}]`,
-		"api --paginate repos/o/r/pulls/9/reviews?per_page=100": "[" + strings.Join([]string{
+		"api --paginate repos/o/r/issues/9/comments?per_page=100": `[{"body":"said","html_url":"conversation","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z",` + user + `}]`,
+		"reviews": page(true,
 			review(1, "COMMENTED", "reopen this\r\nplease"),
 			review(2, "COMMENTED", ""),
 			review(3, "CHANGES_REQUESTED", "no"),
 			review(4, "CHANGES_REQUESTED", ""),
-			review(5, "APPROVED", "yes, but"),
+			review(5, "APPROVED", "yes, but")),
+		"reviews after=next": page(false,
 			review(6, "APPROVED", ""),
 			review(7, "DISMISSED", "it said this"),
 			review(8, "DISMISSED", " "),
-			`{"state":"PENDING","body":"a draft","html_url":"review-9",` + user + `}`,
-		}, ",") + "]",
-		"api --paginate repos/o/r/pulls/9/comments?per_page=100": `[{"body":"here","html_url":"inline","created_at":"2026-01-01T00:00:00Z",` + user + `},{"body":"and here","html_url":"reply","created_at":"2026-01-01T00:00:00Z","in_reply_to_id":1,` + user + `}]`,
+			`{"state":"PENDING","body":"a draft","url":"review-9","submittedAt":null,"author":{"__typename":"User","login":"davison"}}`,
+			`{"state":"COMMENTED","body":"x","url":"review-app","submittedAt":"2026-01-01T00:00:00Z","lastEditedAt":"2026-01-02T00:00:00Z","author":{"__typename":"Bot","login":"codecov"}}`),
+		"api --paginate repos/o/r/pulls/9/comments?per_page=100": `[{"body":"here","html_url":"inline","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z","updated_at":"2026-01-02T00:00:00Z",` + user + `},{"body":"and here","html_url":"reply","created_at":"2026-01-01T00:00:00Z","in_reply_to_id":1,` + user + `}]`,
 	}
 	fail := ""
 	gh.Command = func(_ string, args ...string) *exec.Cmd {
 		line := strings.Join(args, " ")
+		if args[1] == "graphql" {
+			line = "reviews"
+			if last := args[len(args)-1]; strings.HasPrefix(last, "after=") {
+				line += " " + last
+			}
+		}
 		if answers[line] == "" || line == fail {
 			return exec.Command("false")
 		}
@@ -174,15 +222,21 @@ func TestDiscussionReadsEveryPlaceAPersonWrites(t *testing.T) {
 	var urls []string
 	for _, c := range said {
 		urls = append(urls, c.URL)
-		if c.Author != "davison" || c.Created.IsZero() {
+		if (c.Author != "davison") != (c.URL == "review-app") || c.Created.IsZero() {
 			t.Errorf("%s: %+v", c.URL, c)
 		}
 	}
-	if want := []string{"conversation", "review-1", "review-2", "review-3", "review-4", "review-5", "review-7", "inline", "reply"}; !slices.Equal(urls, want) {
+	if want := []string{"conversation", "review-1", "review-2", "review-3", "review-4", "review-5", "review-7", "review-app", "inline", "reply"}; !slices.Equal(urls, want) {
 		t.Fatalf("read %q, want %q", urls, want)
 	}
 	if said[1].Body != "reopen this\nplease" || said[1].Created.Day() != 1 || said[3].Created.Day() != 3 {
 		t.Errorf("reviews = %+v", said[1:4])
+	}
+	if app := said[7]; app.Author != "codecov[bot]" || app.Updated.Day() != 2 {
+		t.Errorf("the App's review = %+v", app)
+	}
+	if said[0].Updated.Year() != 2026 || said[8].Updated.Year() != 2026 {
+		t.Errorf("edits not read: %+v, %+v", said[0], said[8])
 	}
 	// One place that cannot be read is not silence there.
 	for fail = range answers {
