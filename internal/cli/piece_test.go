@@ -82,9 +82,18 @@ func TestPieceGateRefusals(t *testing.T) {
 		name, code string
 		spoil      func(*finishFake)
 	}{
-		{"GitHub reads a closing reference", "PIECE_CLOSES_TASK", func(f *finishFake) { f.closes = []tracker.TitledIssue{task} }},
-		{"the body closes it, GitHub's list lagging", "PIECE_CLOSES_TASK", func(f *finishFake) { f.text.Body += "\n\nCloses #7" }},
-		{"a commit closes it", "PIECE_CLOSES_TASK", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "feat: x\n\nFixes #7") }},
+		{"GitHub reads a closing reference", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.closes = []tracker.TitledIssue{task} }},
+		{"the body closes it, GitHub's list lagging", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Body += "\n\nCloses #7" }},
+		{"a commit closes it", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "feat: x\n\nFixes #7") }},
+		{"GitHub reads one, the task's name in its own case", "PIECE_CLOSES_ISSUE", func(f *finishFake) {
+			f.closes = []tracker.TitledIssue{{Ref: tracker.IssueRef{Repo: "O/R", Number: 7}}}
+		}},
+		{"GitHub links another issue", "PIECE_CLOSES_ISSUE", func(f *finishFake) {
+			f.closes = []tracker.TitledIssue{{Ref: tracker.IssueRef{Repo: "o/r", Number: 99}}}
+		}},
+		{"a commit closes another issue", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "fix: x\n\nCloses #99") }},
+		{"a commit closes one in another repo", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "fixes x/y#99") }},
+		{"commits GitHub does not list", "PIECE_TOO_LONG", func(f *finishFake) { f.text.Truncated = true }},
 		{"no link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Half of the work." }},
 		{"a mention is not a link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Unlike #7, this is part of #8." }},
 		{"another task's part", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Part of #70" }},
@@ -147,8 +156,8 @@ func TestPieceAfterTheMergeOnlyNotes(t *testing.T) {
 func TestPieceWaits(t *testing.T) {
 	fakeClock(t)
 	for code, during := range map[string]func(*finishFake){
-		"":                  func(*finishFake) {},
-		"PIECE_CLOSES_TASK": func(f *finishFake) { f.text.Body += "\nCloses #7" },
+		"":                   func(*finishFake) {},
+		"PIECE_CLOSES_ISSUE": func(f *finishFake) { f.text.Body += "\nCloses #7" },
 	} {
 		f := pieceFinish()
 		setChecks(f, "running")
@@ -179,7 +188,7 @@ func TestPlainFinishIgnoresAPartialPullRequest(t *testing.T) {
 // A closing keyword added to a partial pull request at the end of a wait is
 // seen by the last look: the merge would close the task.
 func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
-	for code, body := range map[string]string{"PIECE_CLOSES_TASK": "Part of #7\n\nCloses #7", "PIECE_UNLINKED": "A part."} {
+	for code, body := range map[string]string{"PIECE_CLOSES_ISSUE": "Part of #7\n\nCloses #7", "PIECE_UNLINKED": "A part."} {
 		fakeClock(t)
 		f := pieceFinish()
 		setChecks(f, "running")
@@ -197,23 +206,71 @@ func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
 	}
 }
 
+// piecesFake is a closeFake with pull requests to ask about.
+type piecesFake struct {
+	*closeFake
+	text map[int]tracker.PRText
+	err  error
+}
+
+func (f piecesFake) PRText(_ string, n int) (tracker.PRText, error) {
+	if f.err != nil {
+		return tracker.PRText{}, f.err
+	}
+	text, ok := f.text[n]
+	if !ok {
+		return text, errors.New("gh api: HTTP 404: Not Found")
+	}
+	return text, nil
+}
+
 // The record of a milestone reads a task's partial pull requests too: a
-// decision made on one is on no pull request that closes the task.
+// decision made on one is on no pull request that closes the task. A comment
+// that names anything else is noted, and stops nothing.
 func TestCloseGathersThePartialPullRequestsRecords(t *testing.T) {
 	task := tracker.IssueRef{Repo: "o/r", Number: 7}
-	f := &closeFake{comments: map[int][]tracker.Comment{
-		7: {{Author: "myorg-coder[bot]", Body: tracker.PieceRecord(tracker.IssueRef{Repo: "o/r", Number: 9}, "abc", "myorg-coder[bot]")}},
-		9: {{Author: "myorg-coder[bot]", Body: "**Decision:** split here", URL: "u"}},
-	}}
-	records, summaries, err := gatherRecords(&ctx{t: f}, &tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 1}, Tasks: []tracker.IssueRef{task}})
+	recorded := func(n int) tracker.Comment {
+		return tracker.Comment{Author: "myorg-coder[bot]", Body: tracker.PieceRecord(tracker.IssueRef{Repo: "o/r", Number: n}, "abc", "myorg-coder[bot]")}
+	}
+	decision := []tracker.Comment{{Author: "myorg-coder[bot]", Body: "**Decision:** split here", URL: "u"}}
+	f := piecesFake{&closeFake{comments: map[int][]tracker.Comment{
+		7: {recorded(9), recorded(10), recorded(11), recorded(12)},
+		9: decision, 10: decision, 11: decision, 12: decision,
+	}}, map[int]tracker.PRText{
+		9:  {Merged: true, Body: "Part of #7"},
+		10: {Merged: false, Body: "Part of #7"},
+		11: {Merged: true, Body: "Part of #70"},
+	}, nil}
+	m := &tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 1}, Tasks: []tracker.IssueRef{task}}
+	records, summaries, err := gatherRecords(&ctx{t: f}, m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(records) != 1 || records[0].Source != "o/r#9" {
-		t.Errorf("records = %+v, want the partial pull request's decision", records)
+		t.Errorf("records = %+v, want the partial pull request's decision alone", records)
 	}
-	if len(summaries) != 1 || summaries[0] != "o/r#7: o/r#9" {
-		t.Errorf("summaries = %q", summaries)
+	if len(summaries) != 4 || summaries[0] != "o/r#7: o/r#9" {
+		t.Fatalf("summaries = %q", summaries)
+	}
+	for i, want := range []string{"#10 as a merged partial pull request, and it has not merged", "#11 as a merged partial pull request, and it has no line", "#12 as a merged partial pull request, and it is no pull request"} {
+		if !strings.HasPrefix(summaries[i+1], "note: ") || !strings.Contains(summaries[i+1], want) {
+			t.Errorf("note %d = %q, want %q", i, summaries[i+1], want)
+		}
+	}
+
+	// A read that failed is not a bad comment: the records may be real.
+	f.err = errors.New("HTTP 502")
+	if _, _, err := gatherRecords(&ctx{t: f}, m); err == nil {
+		t.Error("a failed read passed for a bad record")
+	}
+}
+
+// A script that passes an unset number asked for a part, not for the task.
+func TestPieceMustNotBeEmpty(t *testing.T) {
+	for _, args := range [][]string{{"7", "--piece", ""}, {"7", "--piece="}, {"--piece", " ", "7"}} {
+		if err := taskFinish(io.Discard, args); err == nil || !strings.Contains(err.Error(), "--piece is empty") {
+			t.Errorf("%q: err = %v", args, err)
+		}
 	}
 }
 
@@ -227,7 +284,7 @@ func TestPieceIsReadAgainBeforeTheMerge(t *testing.T) {
 		return nil
 	}
 	_, err := runPiece(f, finishOptions{})
-	wantRefused(t, f, err, "PIECE_CLOSES_TASK")
+	wantRefused(t, f, err, "PIECE_CLOSES_ISSUE")
 }
 
 // A push during the gates' read that also adds a closing keyword is a push

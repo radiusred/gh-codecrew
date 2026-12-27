@@ -26,6 +26,12 @@ func (r IssueRef) String() string {
 	return fmt.Sprintf("%s#%d", r.Repo, r.Number)
 }
 
+// Same reports whether two refs name one issue. GitHub takes a repository's
+// name in any case and answers with its own.
+func (r IssueRef) Same(o IssueRef) bool {
+	return r.Number == o.Number && strings.EqualFold(r.Repo, o.Repo)
+}
+
 // Milestone is a cc:milestone tracking issue in the hub.
 type Milestone struct {
 	Ref   IssueRef
@@ -183,16 +189,27 @@ type OpenPR struct {
 	Body    string
 }
 
-// PRText is what a pull request says, in its body and its commits.
+// PRText is what a pull request says, in its body and its commits, and
+// whether it has merged.
 type PRText struct {
+	Merged  bool
 	Body    string
 	Commits []string // each commit's whole message
+	// Truncated says Commits is not known to be all of them: GitHub lists
+	// no more than 250 of a pull request's commits, on however many pages.
+	Truncated bool
 }
 
 // Approval is one login's approving review and the commit it was made on.
 type Approval struct {
 	Login  string
 	Commit string
+}
+
+// NotFound classifies GitHub's answer that what was asked for is not there,
+// or not there for this token.
+func NotFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "HTTP 404")
 }
 
 // NoChecksReported classifies gh's "no checks reported" failure mode:
@@ -989,26 +1006,34 @@ func UnresolvedGates(comments []Comment) []Comment {
 }
 
 // issueRefText matches a reference to an issue as GitHub reads one in prose:
-// #12, GH-12, owner/repo#12, or the issue's URL. Its groups are the repo of the
+// #12, GH-12, owner/repo#12, or the issue's or pull request's URL. Its groups are the repo of the
 // short form, the repo of the URL, and the number.
-const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`
+const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/)(\d+)\b`
 
 var (
 	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
 	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+` + issueRefText)
 )
 
-func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {
+// refsAfter lists the issues text names after pattern, a bare number being
+// one in repo.
+func refsAfter(pattern *regexp.Regexp, text, repo string) []IssueRef {
+	var refs []IssueRef
 	for _, m := range pattern.FindAllStringSubmatch(text, -1) {
-		repo := m[1] + m[2]
-		if repo == "" {
-			repo = ref.Repo
+		ref := IssueRef{Repo: m[1] + m[2]}
+		if ref.Repo == "" {
+			ref.Repo = repo
 		}
-		if strings.EqualFold(repo, ref.Repo) && m[3] == strconv.Itoa(ref.Number) {
-			return true
+		var err error
+		if ref.Number, err = strconv.Atoi(m[3]); err == nil {
+			refs = append(refs, ref)
 		}
 	}
-	return false
+	return refs
+}
+
+func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {
+	return slices.ContainsFunc(refsAfter(pattern, text, ref.Repo), ref.Same)
 }
 
 // SaysItCloses reports whether a pull request body in the task's own repo
@@ -1026,15 +1051,16 @@ func (t PRText) PartOf(task IssueRef) bool {
 	return namesRef(partOfLine, StripCode(NormalizeLineEndings(t.Body)), task)
 }
 
-// Closes reports whether the pull request's own text would close task on
-// merge: a closing keyword before its ref in the body, or in a commit
-// message, where GitHub acts on it once the commit is on the default branch
-// and its list of the pull request's closing references does not show it.
-func (t PRText) Closes(task IssueRef) bool {
-	if SaysItCloses(t.Body, task) {
-		return true
+// Closes lists the issues the text of a pull request in repo would close on
+// merge: a closing keyword before a ref in the body, or in a commit message,
+// where GitHub acts on it once the commit is on the default branch and its
+// list of the pull request's closing references does not show it.
+func (t PRText) Closes(repo string) []IssueRef {
+	refs := refsAfter(closingWords, StripCode(NormalizeLineEndings(t.Body)), repo)
+	for _, message := range t.Commits {
+		refs = append(refs, refsAfter(closingWords, message, repo)...)
 	}
-	return slices.ContainsFunc(t.Commits, func(message string) bool { return namesRef(closingWords, message, task) })
+	return refs
 }
 
 // PieceRecord is the comment task finish --piece leaves on the task: which

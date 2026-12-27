@@ -462,13 +462,19 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 	return pr, nil
 }
 
-// PRText reads the commits through REST: `gh pr view` gives a message as a
+// commitListCap is where GitHub ends the list of a pull request's commits.
+const commitListCap = 250
+
+// PRText reads through REST: `gh pr view` gives a commit's message as a
 // headline cut at 72 characters and the rest, which can split a reference.
 func (GitHub) PRText(repo string, number int) (PRText, error) {
 	var view struct {
-		Body string `json:"body"`
+		Body    string `json:"body"`
+		Merged  bool   `json:"merged"`
+		Commits int    `json:"commits"`
 	}
-	if err := gh.JSON(&view, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body"); err != nil {
+	path := fmt.Sprintf("repos/%s/pulls/%d", repo, number)
+	if err := gh.JSON(&view, "api", path); err != nil {
 		return PRText{}, err
 	}
 	var commits []struct {
@@ -476,10 +482,10 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 			Message string `json:"message"`
 		} `json:"commit"`
 	}
-	if err := gh.JSON(&commits, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/commits?per_page=100", repo, number)); err != nil {
+	if err := gh.JSON(&commits, "api", "--paginate", path+"/commits?per_page=100"); err != nil {
 		return PRText{}, err
 	}
-	text := PRText{Body: view.Body}
+	text := PRText{Body: view.Body, Merged: view.Merged, Truncated: len(commits) >= commitListCap || len(commits) < view.Commits}
 	for _, c := range commits {
 		text.Commits = append(text.Commits, c.Commit.Message)
 	}

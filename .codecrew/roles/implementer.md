@@ -144,7 +144,7 @@ Then, every run:
   each part from the up-to-date default branch, not from another part. Every
   part but the last is a partial PR: its body has a line that starts
   `Part of #123` and says which part it is, and nothing in the body or the
-  commit messages closes the task, so the check below must list nothing. The
+  commit messages closes any issue, so the check below must list nothing. The
   last one carries `Closes #123` and merges when the others have. Once a
   partial PR is approved, finish it with `gh codecrew task finish 123 --piece
   <pr>`; the task stays yours and open, and you carry on with the next part
