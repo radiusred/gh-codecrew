@@ -748,8 +748,7 @@ App creation). v1 roles:
   serious defect an earlier round missed; the rest is a non-blocking note.
   In every later round the reviewer first reads all its seat's earlier reviews
   on the PR, whether or not it remembers them. Only the operator reopens the
-  whole PR, in a comment on it. An approval given before that comment then
-  merges nothing, and the seat that merges looks for it first
+  whole PR, in a comment on it ("Reopening a PR", below)
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
@@ -777,6 +776,23 @@ App creation). v1 roles:
   Striking a requirement (§4) is this seat's: the scope change is the
   coordination layer's, recorded as a Decision and posted with `milestone
   strike`, whoever holds coordination.
+
+**Reopening a PR.** The operator can ask for the whole PR to be reviewed
+again, on any head and after any verdict, in a comment on the PR. No verb
+reads that comment, so the contracts hold it, and they all use these terms:
+
+- The request is **met** by the review the PR's tier counts (§4's table),
+  when it links the comment: the reviewer role holder's approval or changes
+  request; where the seat is operator-held and someone else is the author, a
+  non-author human's; in pure solo, the comment the model review's findings
+  land as, or the operator's confirmation where no model review ran. Any
+  other review or comment leaves it unmet, whatever it links.
+- Until it is met, one round is due and nothing merges.
+- Once it is met, the merge needs an approval that is not older than the
+  review that met it: that review itself when it approves, a later round's
+  when it requested changes, and in pure solo the operator's confirmation,
+  given after the findings. An approval or confirmation from before the
+  operator's comment never counts again.
 
 **Local extensions.** A project's own instructions for a role — house style,
 local conventions, what its orchestrator injects — go in

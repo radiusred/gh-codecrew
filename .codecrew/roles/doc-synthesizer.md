@@ -79,9 +79,10 @@ slug from `roles.doc-synthesizer.identity` (`app:<slug>`).
   it yourself and delete the branch (`gh pr merge --rebase
   --delete-branch`): you are the owner of its review loop, and the one seat
   that merges it. Read the PR's comments right before you do: if the operator
-  has reopened the whole PR and no review since links that comment, hand back
-  instead. That answers the reason the record was once a task — a
-  document PR with no owner and nothing that could merge it
+  has reopened the whole PR, merge only on an approval that still counts
+  ([SPEC §7, Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
+  and otherwise hand back. That answers the reason the record was once a
+  task — a document PR with no owner and nothing that could merge it
   ([#119](https://github.com/radiusred/gh-codecrew/issues/119), finding
   27; [#349](https://github.com/radiusred/gh-codecrew/issues/349)).
 - **If the record needs a Decision of your own, stop and ask for a task.**
