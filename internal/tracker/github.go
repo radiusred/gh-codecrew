@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"strings"
@@ -473,6 +474,11 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 		BodyHTML *string `json:"body_html"`
 		Merged   bool    `json:"merged"`
 		Commits  int     `json:"commits"`
+		Base     struct {
+			Repo struct {
+				Name string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"base"`
 	}
 	path := fmt.Sprintf("repos/%s/pulls/%d", repo, number)
 	if err := gh.JSON(&view, "api", "-H", "Accept: application/vnd.github.full+json", path); err != nil {
@@ -481,7 +487,8 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 	body := ""
 	switch {
 	case view.BodyHTML != nil:
-		body = shownText(*view.BodyHTML)
+		// GitHub's own name for the repository is the one in its links.
+		body = shownText(*view.BodyHTML, cmp.Or(view.Base.Repo.Name, repo))
 	case view.Body != "":
 		return PRText{}, fmt.Errorf("GitHub did not render the body of %s#%d, so what it links is unknown", repo, number)
 	}

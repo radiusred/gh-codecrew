@@ -61,7 +61,7 @@ func TestPRTextCloses(t *testing.T) {
 	}
 	// Code in a body is content; GitHub reads a commit message as plain text.
 	quoted := "<p><code>Closes #12</code></p>"
-	if (PRText{Body: shownText(quoted)}).Closes(task.Repo) != nil {
+	if (PRText{Body: shownText(quoted, task.Repo)}).Closes(task.Repo) != nil {
 		t.Error("a quoted example in the body closes nothing")
 	}
 	if (PRText{Commits: []string{"feat: a\n\nCloses #12 `now`"}}).Closes(task.Repo) == nil {
@@ -91,7 +91,7 @@ func prTextGH(t *testing.T, view string, messages []string) *[]string {
 }
 
 func TestPRTextReadsBodyAndCommits(t *testing.T) {
-	calls := prTextGH(t, `{"body":"**Part** of #12","body_html":"<p><strong>Part</strong> of <a href=\"x\">#12</a></p>","merged":true,"commits":2}`, []string{"feat: a\n\nCloses #12", "feat: b"})
+	calls := prTextGH(t, `{"body":"**Part** of #12","body_html":"<p><strong>Part</strong> of <a href=\"https://github.com/o/new/issues/12\">#12</a></p>","merged":true,"commits":2,"base":{"repo":{"full_name":"o/new"}}}`, []string{"feat: a\n\nCloses #12", "feat: b"})
 	text, err := GitHub{}.PRText("o/r", 9)
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestPartOfInWhatGitHubShows(t *testing.T) {
 	}
 	task := IssueRef{Repo: "radiusred/gh-codecrew", Number: 475}
 	for _, tc := range cases {
-		text := PRText{Body: shownText(tc.HTML)}
+		text := PRText{Body: shownText(tc.HTML, task.Repo)}
 		if got := text.PartOf(task); got != tc.PartOf {
 			t.Errorf("%s: PartOf(%q) = %v, shown as %q", tc.Name, tc.Markdown, got, text.Body)
 		}
@@ -159,15 +159,23 @@ func TestPartOfInWhatGitHubShows(t *testing.T) {
 
 func TestShownText(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                                     "",
-		`<a title="a > b">x</a> &lt;b&gt; <`:   "x <b> <",
-		"<p>a<br>\nb</p>":                      "\na\n\nb\n",
+		"":                                   "",
+		`<a title="a > b">x</a> &lt;b&gt; <`: codeMark + "x" + codeMark + " <b> <",
+		"<div>a\nb<br>\nc</div>":             "\na b\n c\n",
+		`<a href="https://github.com/o/r/pull/12#x">#12 (comment)</a>`: "#12 (comment)",
+		`<a href="https://github.com/O/R/issues/12">O/R#12</a>`:        "O/R#12",
+		`<a href="https://github.com/o/r/issues/13">#12</a>`:           codeMark + "#12" + codeMark,
+		`<a href="https://github.com/o/r/issues/12">#12 and #13</a>`:   codeMark + "#12 and #13" + codeMark,
+		`<a href="https://github.com/o/r/issues/12">the task</a>`:      codeMark + "the task" + codeMark,
+		`<div class="markdown-alert x"><div>a</div>b</div>c`:           "\n" + codeMark + "\n" + codeMark + "a\n" + codeMark + "b\nc",
+		"<p>a<br>\nb</p>":                      "\na\n b\n",
 		"<pre><code>a\n</code></pre>b":         strings.Repeat(codeMark, 4) + "b",
 		"<blockquote>a<br>b</blockquote>c":     "\n" + codeMark + "a\n" + codeMark + "b\nc",
+		`<img alt="x"> a`:                      codeMark + " a",
 		"a <!-- <code> --> b":                  "a  b",
 		"</code>a <del>b</del>, then <s>c</s>": codeMark + "a " + codeMark + "b" + codeMark + ", then " + codeMark + "c" + codeMark,
 	} {
-		if got := shownText(in); got != want {
+		if got := shownText(in, "o/r"); got != want {
 			t.Errorf("shownText(%q) = %q, want %q", in, got, want)
 		}
 	}

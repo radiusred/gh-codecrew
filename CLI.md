@@ -827,7 +827,8 @@ the default branch, or by a link made on GitHub. GitHub lists no more than 250
 of a pull request's commits, so one with that many refuses. All of this is
 asked again just before the merge. The body is read as GitHub renders it, so a
 `Part of` line links the task when it starts a line of plain text there: not in
-code, an HTML comment, a quote, a heading, a table or struck text. Every other gate is the same. After the merge the verb
+code, an HTML comment, a quote, a heading, a table or struck text. A link
+there has to lead to the issue its text names. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head
