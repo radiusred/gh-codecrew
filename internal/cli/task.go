@@ -400,8 +400,16 @@ func taskFinish(w io.Writer, args []string) error {
 	if refArg == "" {
 		return fmt.Errorf("usage: gh codecrew task finish <ref> [--piece <pr>] [--operator-confirm] [--bypass] [--wait [--timeout <duration>]] [--dry-run]")
 	}
-	timeoutGiven := false
-	fs.Visit(func(f *flag.Flag) { timeoutGiven = timeoutGiven || f.Name == "timeout" })
+	// Whether a flag was given, not whether it says something: a script that
+	// passes an empty --piece must not finish the whole task.
+	timeoutGiven, pieceGiven := false, false
+	fs.Visit(func(f *flag.Flag) {
+		timeoutGiven = timeoutGiven || f.Name == "timeout"
+		pieceGiven = pieceGiven || f.Name == "piece"
+	})
+	if pieceGiven && strings.TrimSpace(*pieceArg) == "" {
+		return fmt.Errorf("task finish: --piece is empty; give the number of the pull request that is part of the task")
+	}
 	if timeoutGiven && !*wait {
 		return fmt.Errorf("task finish: --timeout is how long --wait waits; give both")
 	}
@@ -417,7 +425,7 @@ func taskFinish(w io.Writer, args []string) error {
 		return err
 	}
 	piece := 0
-	if *pieceArg != "" {
+	if pieceGiven {
 		pr, err := tracker.ParseRef(*pieceArg, ref.Repo)
 		if err != nil {
 			return fmt.Errorf("task finish: --piece: %w", err)
@@ -761,7 +769,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		notes = append(notes, fmt.Sprintf("note: could not read what else PR #%d would close (%v) — check with gh pr view %d --json closingIssuesReferences", pr.Number, err, pr.Number))
 	}
 	for _, it := range closes {
-		if it.Ref == ref {
+		if it.Ref.Same(ref) {
 			continue
 		}
 		notes = append(notes, fmt.Sprintf("note: this PR would also close %s (%s) — not the task", it.Ref, it.Title))
@@ -882,7 +890,7 @@ func pieceUnchanged(t tracker.Tracker, task tracker.IssueRef, current tracker.PR
 }
 
 // pieceRefusal is the gate --piece puts in place of "closing PR": the pull
-// request is open, says it is part of the task, and would not close it. The
+// request is open, says it is part of the task, and would close no issue. The
 // first return is the refusal, the second a read that failed — which stops
 // the verb, since what cannot be read cannot be ruled out.
 func pieceRefusal(t tracker.Tracker, task tracker.IssueRef, pr tracker.PR) (refused, err error) {
@@ -902,9 +910,22 @@ func pieceRefusal(t tracker.Tracker, task tracker.IssueRef, pr tracker.PR) (refu
 		return nil, err
 	}
 	// Asked before the link, because a pull request that closes the task is
-	// the task's last one and only wants the other form of the verb.
-	if text.Closes(task) || slices.ContainsFunc(closes, func(it tracker.TitledIssue) bool { return it.Ref == task }) {
-		return refuse("PIECE_CLOSES_TASK", "PR #%d would close %s: a closing keyword in its body or in a commit message, or a link made on GitHub — if it is the task's last pull request, run gh codecrew task finish %d without --piece; if it is not, take the closing reference out", pr.Number, task, task.Number), nil
+	// the task's last one and only wants the other form of the verb. Any
+	// other issue is refused too: a part finishes nothing, and what it would
+	// close may be a capture the unfinished task has adopted.
+	would := text.Closes(pr.Repo)
+	for _, it := range closes {
+		would = append(would, it.Ref)
+	}
+	const how = "a closing keyword in its body or in a commit message, or a link made on GitHub"
+	if slices.ContainsFunc(would, task.Same) {
+		return refuse("PIECE_CLOSES_ISSUE", "PR #%d would close %s: %s — if it is the task's last pull request, run gh codecrew task finish %s without --piece; if it is not, take the closing reference out", pr.Number, task, how, task), nil
+	}
+	if len(would) > 0 {
+		return refuse("PIECE_CLOSES_ISSUE", "PR #%d would close %s: %s — a pull request that is only part of a task closes nothing: take the closing reference out", pr.Number, would[0], how), nil
+	}
+	if text.Truncated {
+		return refuse("PIECE_TOO_LONG", "GitHub does not list all of PR #%d's commits (it stops at 250), so a closing keyword in one of the rest cannot be ruled out — split it, or squash its commits", pr.Number), nil
 	}
 	if !text.PartOf(task) {
 		return refuse("PIECE_UNLINKED", "PR #%d does not say it is part of %s — its body needs a line that starts \"Part of #%d\"", pr.Number, task, task.Number), nil

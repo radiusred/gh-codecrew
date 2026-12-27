@@ -303,15 +303,20 @@ A task may be delivered as several pull requests. Its Plan lists the parts,
 and what each one delivers, before the first commit. Every part but the last
 is a **partial pull request**: its body has a line that starts `Part of #<n>`
 naming the task, and nothing in it — body, commit messages or a link made on
-GitHub — closes the task. The last one carries the closing keyword, as a
-task's only pull request does, and merges when every part has. Each part is
-cut from the default branch and merges into it, is reviewed as any pull
-request is, and is finished by the seat that started the task, with `task
-finish --piece`: the same gates, a rebase merge, and one comment on the task,
+GitHub — closes the task or any other issue. The last one carries the closing
+keyword, as a task's only pull request does, and merges when every part has.
+Each part is cut from the default branch and merges into it, is reviewed as
+any pull request is, and is finished by the seat that started the task, with
+`task finish --piece`: the same gates, a rebase merge, and one comment on the
+task,
 
 ```markdown
 **Partial PR merged:** <pull request> as <commit>, by @<login> …
 ```
+
+`milestone close` gathers the decisions on the parts from these comments. It
+counts one only when the pull request has merged and says it is part of the
+task, so a comment posted by hand in this form does as well.
 
 The task stays open and keeps its adopted captures until the pull request
 that closes it merges
@@ -887,7 +892,7 @@ Three independent layers, attacking different failure modes:
    (`refused[PR_COMMENTED]`): it may reopen the PR (§7), which no gate reads.
    It never rebases or pushes. A partial pull request (§4) gets this layer
    and the next two exactly as the pull request that closes the task does. One
-   that would close the task refuses (`refused[PIECE_CLOSES_TASK]`), and so
+   that would close any issue refuses (`refused[PIECE_CLOSES_ISSUE]`), and so
    does one that does not say it is part of it (`refused[PIECE_UNLINKED]`).
 2. **Independent review** — the reviewer role holder's approval required to
    merge when the seat routes to a distinct principal; any non-doer approval
@@ -986,7 +991,7 @@ protocol minor is additive — new verbs, codes, records and contract text,
 with every pointer, layout and recorded comment the major accepted still
 valid — and its CLI reads an earlier minor's pointer as current (§5).
 
-**The refusal codes.** Fifty-three, and this table is the catalogue: a code
+**The refusal codes.** Fifty-four, and this table is the catalogue: a code
 absent from it is not one the protocol promises. Every row is raised as
 `refused[CODE]: detail` (§6), and every one of them exits `1`. "any verb"
 below means any verb that loads and validates the working repo's pointer —
@@ -1038,7 +1043,8 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `NO_REQUIREMENTS` | `milestone close` | The milestone's `## Requirements` section declares no bold ID, so there is nothing to verdict. |
 | `NO_WEBHOOK` | `identity webhook` | The App was minted without a webhook, and GitHub's API cannot create one. |
 | `OPEN_TASKS` | `milestone close` | Tasks under the milestone are still open. |
-| `PIECE_CLOSES_TASK` | `task finish` | The pull request given to `--piece` would close the task: it is the task's last one, or carries a closing reference it should not (§4). |
+| `PIECE_CLOSES_ISSUE` | `task finish` | The pull request given to `--piece` would close an issue: the task, because it is the task's last one or carries a closing reference it should not, or any other (§4). |
+| `PIECE_TOO_LONG` | `task finish` | GitHub does not list all commits of the pull request given to `--piece`, so what they close is unknown (§4). |
 | `PIECE_UNLINKED` | `task finish` | The pull request given to `--piece` has no line in its body that starts `Part of #<n>` naming the task (§4). |
 | `PROTOCOL_MISMATCH` | any verb | A pointer's protocol major differs from the one this binary implements — the local one, or the hub's on the spoke's fetch (§5). |
 | `PR_COMMENTED` | `task finish` | A person commented on the pull request while `--wait` was waiting; the caller reads the comment before anything merges (§7, "Reopening a PR"). |

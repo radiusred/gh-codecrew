@@ -428,7 +428,10 @@ pass reaches the branches earlier closes left behind, across the hub and
 every repo the milestone's tasks name, and names them in the closing comment
 under `Swept from earlier closes:`. It gathers the milestone's
 Decision and Deviation comments — the milestone issue's own, its tasks' and
-their PRs', the partial ones `task finish --piece` recorded included — as raw material for the doc-synthesizer.
+their PRs', the merged partial ones included — as raw material for the
+doc-synthesizer. A comment that records a partial pull request which has not
+merged, does not say it is part of the task or does not exist gets a `note:`
+and is left out.
 
 **Options**
 
@@ -815,9 +818,10 @@ With `--piece <pr>`, it merges a pull request that is only part of the task
 ([SPEC §4](SPEC.md#4-state-model)) and leaves the task open. The named pull
 request takes the place of the one that closes the task: it must be open, in
 the task's own repo, have a line in its body that starts `Part of #<n>`
-naming the task, and not close it — by a closing keyword in its body or in a
-commit message, which a rebase merge carries to the default branch, or by a
-link made on GitHub. Both are asked again just before the merge, with or
+naming the task, and close no issue, the task or another — by a closing
+keyword in its body or in a commit message, which a rebase merge carries to
+the default branch, or by a link made on GitHub. GitHub lists no more than 250
+of a pull request's commits, so one with that many refuses. Both are asked again just before the merge, with or
 without `--wait`. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
@@ -871,7 +875,7 @@ with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 | Option | Argument | Default | Effect |
 |--------|----------|---------|--------|
 | `--operator-confirm` | none | off | Solo tier: records an explicit operator confirmation on the pull request in place of a non-doer approval. A crew identity is refused. |
-| `--piece` | `<pr>` | none | Merges this pull request, which is only part of the task, through the same gates; the task stays open. A number, or `owner/repo#n` in the task's own repo. |
+| `--piece` | `<pr>` | none | Merges this pull request, which is only part of the task, through the same gates; the task stays open. A number, or `owner/repo#n` in the task's own repo; an empty value is an error. |
 | `--bypass` | none | off | Merges with the ruleset's administrator bypass when GitHub does not count the recorded approval, recorded as a comment on the pull request. For a human operator the ruleset lists as a bypass actor; a crew identity is refused. The merge is the same request to GitHub's merge endpoint, and GitHub decides eligibility. |
 | `--wait` | none | off | Waits for checks that are still running, then reads every gate again and merges. |
 | `--timeout` | duration, such as `20m` or `1h30m` | `50m` | How long `--wait` waits before it refuses `CHECKS_PENDING`. Only with `--wait`. |
@@ -922,8 +926,10 @@ removed with no `**Gate resolved:**` comment answering it.
 [`NOT_OWNER`](SPEC.md#10-the-cli) — the caller is not the seat that started
 the task, or nothing records a start. [`NO_PR`](SPEC.md#10-the-cli) — no open
 pull request closes the task, or the one given to `--piece` is not open.
-[`PIECE_CLOSES_TASK`](SPEC.md#10-the-cli) — the one given to `--piece` would
-close the task. [`PIECE_UNLINKED`](SPEC.md#10-the-cli) — it does not say it is
+[`PIECE_CLOSES_ISSUE`](SPEC.md#10-the-cli) — the one given to `--piece` would
+close an issue, the task or another.
+[`PIECE_TOO_LONG`](SPEC.md#10-the-cli) — GitHub does not list all its commits.
+[`PIECE_UNLINKED`](SPEC.md#10-the-cli) — it does not say it is
 part of the task. [`WRONG_BASE`](SPEC.md#10-the-cli) — it merges
 into a branch other than the repository's default branch, or its base changed
 after the gates read it.

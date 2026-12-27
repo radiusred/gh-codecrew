@@ -499,8 +499,8 @@ func planClose(c *ctx, n int, dryRun bool, w io.Writer) (*plan, func(io.Writer) 
 
 // gatherRecords collects Decision/Deviation records from the milestone
 // issue, every task issue in the milestone and each task's PRs (open and
-// closed, the merged partial ones included), and lists each task's PRs so the doc-synthesizer has the summary pointers without
-// another walk. PR bodies are never gathered (SPEC §4).
+// closed, the merged partial ones included), and lists each task's PRs so
+// the doc-synthesizer has the summary pointers without another walk. PR bodies are never gathered (SPEC §4).
 func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, error) {
 	var records []tracker.Record
 	var summaries []string
@@ -525,8 +525,11 @@ func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, er
 		}
 		// A partial pull request closes nothing, so the task's own trail is
 		// what names it (SPEC §4).
-		pieces := tracker.MergedPieces(comments, ref)
-		prs = append(pieces, slices.DeleteFunc(prs, func(n int) bool { return slices.Contains(pieces, n) })...)
+		pieces, notes, err := mergedPieces(c.t, comments, ref, prs)
+		if err != nil {
+			return nil, nil, err
+		}
+		prs = append(pieces, prs...)
 		var prRefs []string
 		for _, num := range prs {
 			prRef := tracker.IssueRef{Repo: ref.Repo, Number: num}
@@ -542,8 +545,38 @@ func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, er
 		} else {
 			summaries = append(summaries, fmt.Sprintf("%s: no PR", ref))
 		}
+		summaries = append(summaries, notes...)
 	}
 	return records, summaries, nil
+}
+
+// mergedPieces lists the partial pull requests a task's comments record,
+// less the known ones that close it. A comment is anyone's to write, and a
+// record can be posted by hand, so GitHub is asked: the pull request must
+// have merged and say it is part of the task. One that is not gets a note in
+// place of its records; only a read that failed stops the close.
+func mergedPieces(t tracker.Tracker, comments []tracker.Comment, task tracker.IssueRef, known []int) (pieces []int, notes []string, err error) {
+	for _, n := range tracker.MergedPieces(comments, task) {
+		if slices.Contains(known, n) {
+			continue
+		}
+		why := ""
+		switch text, err := t.PRText(task.Repo, n); {
+		case tracker.NotFound(err):
+			why = "is no pull request"
+		case err != nil:
+			return nil, nil, err
+		case !text.Merged:
+			why = "has not merged"
+		case !text.PartOf(task):
+			why = fmt.Sprintf("has no line that starts \"Part of #%d\"", task.Number)
+		default:
+			pieces = append(pieces, n)
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("note: a comment on %s records #%d as a merged partial pull request, and it %s — its decisions are not gathered; correct the comment or the pull request", task, n, why))
+	}
+	return pieces, notes, nil
 }
 
 func writeRecords(w io.Writer, records []tracker.Record) {
