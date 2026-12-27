@@ -747,9 +747,9 @@ App creation). v1 roles:
   in what was pushed since, a refusal the contract makes mandatory, or a
   serious defect an earlier round missed; the rest is a non-blocking note.
   In every later round the reviewer first reads all its seat's earlier reviews
-  on the PR, whether or not it remembers them, and the comments since, where
-  an answer without a push or the operator's request to reopen lands. Only the operator reopens the
-  whole PR, in a comment on it ("Reopening a PR", below)
+  on the PR, whether or not it remembers them, and the PR's comments and
+  inline threads since, where an answer without a push or the operator's
+  request to reopen lands. Only the operator reopens the whole PR, in a comment on it ("Reopening a PR", below)
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
