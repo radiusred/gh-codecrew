@@ -33,8 +33,15 @@ an agent-gated merge into a self-approval.
    second command prints beside its id. If the list has such a review, this
    is a later round, whether or not you remember the earlier ones. If it has
    none, this is the first: a comment-only review is no round, dismissed or
-   not, your seat's own included, and nor is anyone else's review. In a
-   later round, read the whole discussion now — your seat's reviews, and
+   not, your seat's own included, and nor is anyone else's review.
+
+   Two wakes can send you for one round. If your seat's last verdict is on
+   the PR's current head, look for what it did not take in: an answer to its
+   changes request, a resolved gate, its approval dismissed, or an unmet
+   request to reopen the whole PR. With none of these, the round is already
+   done: post nothing, say so in your hand-back, and stop.
+
+   In a later round, read the whole discussion now — your seat's reviews, and
    everything said since — then "Rounds" below:
 
    ```
@@ -196,6 +203,11 @@ else. Request changes with concrete, actionable findings; approve when the
 work is right and its record is honest. If something needs a human judgment
 call, apply `cc:needs-decision` with a comment framing the question — do not
 approve around it.
+
+**One verdict per round.** Right before you post, run the first command of
+the round check again. If another session of your seat has given a verdict on
+this head since you started, do not post beside it, unless something it did
+not take in still calls for yours. Hand back and say so.
 
 **Landed means done.** When your review is posted, your task is done: hand
 back to the coordination layer the way your platform wakes it, and never
