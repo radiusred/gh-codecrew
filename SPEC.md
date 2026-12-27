@@ -735,7 +735,8 @@ App creation). v1 roles:
   atomic commits, records decisions/deviations as they happen, opens the PR,
   finalizes the summary. Before opening the PR and before pushing a fix, runs
   what CI runs and probes the guards the change could affect, not only the
-  ones it edits, and reports the probes in the PR description
+  ones it edits, and reports the probes in the PR description, in one line
+  when the change affects no guard
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)). Never
   approves their own PR.
 - **reviewer** — reviews the PR against the plan and requirement IDs; the
@@ -745,8 +746,12 @@ App creation). v1 roles:
   requests changes only for an earlier blocking finding still open, a defect
   in what was pushed since, a refusal the contract makes mandatory, or a
   serious defect an earlier round missed; the rest is a non-blocking note.
-  Only the operator reopens the whole PR, in a comment on it
-  ([#450](https://github.com/radiusred/gh-codecrew/issues/450)).
+  A reviewer with no memory of the earlier rounds reads its seat's reviews on
+  the PR before anything else. Only the operator reopens the whole PR, in a
+  comment on it
+  ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
+  implementer's probe report is a claim to test, not evidence
+  ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
 - **qa** — exercises the built thing against the milestone's gates and the
   requirements' intent (not just the tests the implementer wrote); reports
   findings as issue/PR comments. `struck` is not QA's word: QA did not judge
@@ -757,7 +762,9 @@ App creation). v1 roles:
 - **coordinator** — the coordination layer as a seat: opens milestones
   (`--requirement`) and tasks, dispatches the four crew seats by the routing
   table, owns the review loop in both directions (reviewer on a PR,
-  implementer on changes requested, the task's owner on approval), raises
+  implementer on changes requested, the reviewer again once the findings are
+  fixed or answered, the task's owner on approval) with a brief that never
+  widens a later round, raises
   the gates only a human can answer, and drives `milestone evidence` and
   `milestone close`. It never writes code, reviews, QA verdicts or merges; its
   App holds contents: read, issues: write, pull requests: read and
