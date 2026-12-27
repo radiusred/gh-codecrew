@@ -222,14 +222,16 @@ In that session, once per role:
 gh codecrew identity new implementer --name myorg-coder --owner myorg --no-route --port 8765
 ```
 
-Open the `http://127.0.0.1:8765` it prints in the browser, signed in to GitHub
-as someone who may create Apps for the owner. Use the same number on both
-sides of the forward, because GitHub sends the browser back to that address.
-The next role can start as soon as the last one ends.
+Open the address it prints in the browser, whole and as printed: it ends in a
+random value, so that nobody else on the machine can use the page. The browser
+has to be signed in to GitHub as someone who may create Apps for the owner; for
+a personal account, that is the owner. Use the same number on both sides of the
+forward, because GitHub sends the browser back to that address. The next role
+can start as soon as the last one ends.
 
-With `--owner` and `--no-route` both given, no GitHub sign-in or token is
-needed, so a new machine can create its first App. Routing is then yours to
-write: the verb prints the line for the hub's `.codecrew/config.yml`. The key
+With `--owner` and `--no-route` both given, the machine itself needs no GitHub
+sign-in or token, so a new one can create its first App. Routing is then yours
+to write: the verb prints the line for the hub's `.codecrew/config.yml`. The key
 and the stub are readable by your user alone, in a folder only that user can
 enter. If `~/.config/codecrew/` was already there and open to others, it is
 narrowed and the output says so. An agent that runs as a different user and

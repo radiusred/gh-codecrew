@@ -35,6 +35,24 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+// syncBuffer is a buffer one goroutine writes while another reads it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 // noGH fails the test if anything runs gh.
 func noGH(t *testing.T) {
 	t.Helper()
@@ -86,7 +104,7 @@ func TestIdentityNewWithoutCredentials(t *testing.T) {
 	deps.configDir = func() (string, error) { return dir, nil }
 
 	port := freePort(t)
-	var out bytes.Buffer
+	var out syncBuffer
 	done := make(chan error, 1)
 	go func() {
 		done <- identityNewWith(&out, []string{"implementer", "--name", "myorg-coder", "--owner", "myorg", "--no-route", "--port", fmt.Sprint(port)}, deps)
@@ -95,8 +113,11 @@ func TestIdentityNewWithoutCredentials(t *testing.T) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	var page string
 	for deadline := time.Now().Add(5 * time.Second); page == ""; {
-		resp, err := http.Get(base + "/")
-		if err == nil {
+		if at := regexp.MustCompile(`open (` + base + `/[0-9a-f]{32}) `).FindStringSubmatch(out.String()); at != nil {
+			resp, err := http.Get(at[1])
+			if err != nil {
+				t.Fatal(err)
+			}
 			b, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			page = html.UnescapeString(string(b))
@@ -108,7 +129,7 @@ func TestIdentityNewWithoutCredentials(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the page never answered on the named port")
+			t.Fatal("no address was printed")
 		}
 	}
 	form := regexp.MustCompile(`action="https://github\.com/organizations/myorg/settings/apps/new\?state=([0-9a-f]{32})"`).FindStringSubmatch(page)
@@ -223,6 +244,15 @@ func TestCredentialsArePrivate(t *testing.T) {
 			}
 			os.Chmod(creds, before)
 		}
+		// Somebody who opened the old key while they could still holds it.
+		var held *os.File
+		if before != 0 {
+			var err error
+			if held, err = os.Open(key); err != nil {
+				t.Fatal(err)
+			}
+			defer held.Close()
+		}
 		deps := identityNewDeps{
 			anonOwnerType: func(string) (string, error) { return "User", nil },
 			anonConvert:   func(string) (*appCreds, error) { return &appCreds{ID: 1, Slug: "s", PEM: "p"}, nil },
@@ -244,6 +274,14 @@ func TestCredentialsArePrivate(t *testing.T) {
 		}
 		if got, _ := os.ReadFile(key); string(got) != "p" {
 			t.Errorf("key = %q", got)
+		}
+		if held != nil {
+			if got, _ := io.ReadAll(held); !strings.HasPrefix(string(got), "old and longer") {
+				t.Errorf("before %04o: a file opened earlier now reads %q", before, got)
+			}
+		}
+		if left, _ := os.ReadDir(creds); len(left) != 2 {
+			t.Errorf("before %04o: %d files left, want the key and the stub", before, len(left))
 		}
 		said := strings.Contains(out.String(), fmt.Sprintf("was open to other users (mode %04o)", before))
 		if want := before&0o077 != 0; said != want {

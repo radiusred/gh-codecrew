@@ -1239,9 +1239,11 @@ writes the role's routing into the hub's `.codecrew/config.yml` in typed form
 App, which is per account, and the optional display polish. Webhooks are off
 by default.
 
-With `--owner` and `--no-route` both given it needs no GitHub sign-in or
-token: it reads no pointer, and makes its two GitHub calls without
-credentials, even where some are present. That is the form for a new machine,
+With `--owner` and `--no-route` both given the machine it runs on needs no
+GitHub sign-in or token: the verb reads no pointer, and looks up the owner's
+account and exchanges the manifest code without credentials, even where some
+are present. The browser still has to be signed in to GitHub, and
+`--webhook-secret` is still set under the new App's own key. That is the form for a new machine,
 before its first App exists; `--port` lets one ssh forward from the machine
 with the browser serve every App created there
 ([Creating the Apps on a headless machine](docs/identities.md#creating-the-apps-on-a-headless-machine)).
@@ -1263,7 +1265,9 @@ with the browser serve every App created there
 **Reads.** The pointer and the hub it names, unless `--owner` and
 `--no-route` are both given; the owner account's type, through GitHub; the
 manifest conversion GitHub returns at the end of the browser flow. The local
-page takes that answer only with the random `state` value this run sent. The
+page is served only at the whole address the verb prints, which ends in a
+random value, and it takes GitHub's answer only with the random `state` value
+this run sent. The
 App's homepage is the hub, or the owner's page when no hub was read.
 
 **Writes.** On disk: `~/.config/codecrew/<slug>.<date>.private-key.pem` and

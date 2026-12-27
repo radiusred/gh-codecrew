@@ -110,11 +110,12 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 - `identity new --port N` serves its local page on that port of `127.0.0.1`,
   so one ssh forward serves every App created on a machine with no browser. A
   port that is out of range or in use refuses at once; without the option the
-  port is random, as before. The page now takes GitHub's answer only with the
-  random `state` value the run sent, because a named port can be guessed.
-  (#487)
-- With `--owner` and `--no-route` both given, `identity new` needs no GitHub
-  sign-in or token, so a new machine can create its first App. It reads no
+  port is random, as before. Because a named port can be guessed and
+  every user of the machine can reach it, the page is now served only at the
+  whole address printed, which ends in a random value, and takes GitHub's
+  answer only with the random `state` value the run sent. (#487)
+- With `--owner` and `--no-route` both given, the machine `identity new`
+  runs on needs no GitHub sign-in or token, so a new one can create its first App. It reads no
   pointer then, and the App's homepage is the owner's page instead of the
   hub's. (#487)
 - The credentials folder is made `0700` and the stub `0600`, as the key

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -175,7 +177,7 @@ func stubPath(configDir, slug string) string {
 // folder is made and nothing is claimed about it.
 func preparePrivateDir(dir string) (narrowed os.FileMode, err error) {
 	before, statErr := os.Stat(dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := makeDirPrivately(dir); err != nil {
 		return 0, err
 	}
 	if runtime.GOOS == "windows" {
@@ -199,23 +201,50 @@ func preparePrivateDir(dir string) (narrowed os.FileMode, err error) {
 	return narrowed, nil
 }
 
-// writePrivate writes a file only its user can read. The mode is set before
-// the content goes in, so a file that already exists with a wider one never
-// holds the new content while others can open it.
+// makeDirPrivately creates dir and whichever of its parents are missing,
+// each 0700. The mode is set as each is made, not left to the umask: one
+// that takes the owner's own bits away would stop the next from being
+// created. A folder that was already there is not touched.
+func makeDirPrivately(dir string) error {
+	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+		return fmt.Errorf("%s is there already and is not a folder", dir)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if parent := filepath.Dir(dir); parent != dir {
+		if err := makeDirPrivately(parent); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil // made by someone else meanwhile; the caller checks its mode
+		}
+		return err
+	}
+	return os.Chmod(dir, 0o700)
+}
+
+// writePrivate puts data at path in a new file only its user can read. An
+// existing file is replaced, never rewritten: whoever opened it while its
+// mode was wider keeps the old content and sees none of the new.
 func writePrivate(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		f.Close()
+	defer os.Remove(f.Name()) // gone already once the rename has happened
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(f.Name(), 0o600)
+	}
+	if err != nil {
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return os.Rename(f.Name(), path)
 }
 
 // writeCredentials stores what the conversion returned and must persist:
@@ -255,17 +284,29 @@ var formPage = template.Must(template.New("form").Parse(`<!DOCTYPE html>
 `))
 
 // serveFlow runs the loopback half of the manifest flow on l: serves the
-// form at /, receives GitHub's redirect at /callback, and returns the
+// form at /<launch>, receives GitHub's redirect at /callback, and returns the
 // temporary code. Blocks until the callback arrives or timeout passes.
-// GitHub returns the state the form carried, and a callback without it is
-// refused: the port can be one a caller names, and any page the operator has
-// open could otherwise send a code of its own to it, for an App that is not
-// theirs.
-func serveFlow(l net.Listener, manifestJSON []byte, target, state string, timeout time.Duration) (string, error) {
+//
+// The port can be one a caller names, and every user of the machine and every
+// page the operator has open can reach it, so two random values guard it.
+// launch is in the address the operator is given, and the form is served
+// nowhere else; state is in the form, GitHub returns it, and a callback
+// without it is refused. Either alone would let somebody hand this run a code
+// for an App that is not the operator's. A request that names another host is
+// refused as well, which is what a page that has pointed its own name at
+// 127.0.0.1 sends.
+func serveFlow(l net.Listener, manifestJSON []byte, target, launch, state string, timeout time.Duration) (string, error) {
 	target += "?state=" + state
 	codes := make(chan string, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/"+launch {
+			http.Error(w, "open the whole address identity new printed", http.StatusNotFound)
+			return
+		}
+		// The address carries launch: only its origin may go on to GitHub.
+		w.Header().Set("Referrer-Policy", "strict-origin")
+		w.Header().Set("Cache-Control", "no-store")
 		formPage.Execute(w, struct{ Target, Manifest string }{target, string(manifestJSON)})
 	})
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
@@ -284,8 +325,22 @@ func serveFlow(l net.Listener, manifestJSON []byte, target, state string, timeou
 		default:
 		}
 	})
-	srv := &http.Server{Handler: mux}
-	defer srv.Close()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != l.Addr().String() {
+			http.Error(w, "open the address identity new printed, as it was printed", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})}
+	defer func() {
+		// Let the browser have its answer before the listener goes: closing
+		// at once can cut off the page that says to return to the terminal.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if srv.Shutdown(ctx) != nil {
+			srv.Close()
+		}
+	}()
 	go srv.Serve(l)
 	select {
 	case code := <-codes:
@@ -544,13 +599,14 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 		if portGiven {
 			fmt.Fprintf(w, "browser on another machine? forward the port from there first: ssh -L %d:127.0.0.1:%d <this machine>\n", *port, *port)
 		}
-		fmt.Fprintf(w, "open http://%s — it submits the manifest for %q to %s and GitHub asks you to confirm\n", l.Addr(), *name, *owner)
-		fmt.Fprintln(w, "waiting for the browser flow…")
-		state := make([]byte, 16)
-		if _, err := rand.Read(state); err != nil {
+		secrets := make([]byte, 32)
+		if _, err := rand.Read(secrets); err != nil {
 			return err
 		}
-		code, err = serveFlow(l, manifestJSON, target, hex.EncodeToString(state), time.Hour)
+		launch, state := hex.EncodeToString(secrets[:16]), hex.EncodeToString(secrets[16:])
+		fmt.Fprintf(w, "open http://%s/%s — it submits the manifest for %q to %s and GitHub asks you to confirm\n", l.Addr(), launch, *name, *owner)
+		fmt.Fprintln(w, "waiting for the browser flow…")
+		code, err = serveFlow(l, manifestJSON, target, launch, state, time.Hour)
 	}
 	if err != nil {
 		return err
