@@ -92,7 +92,8 @@ file it as a backlog capture. When nothing on the list is left, approve.
 
 A dispatch brief does not widen a later round. If the operator wants the
 whole PR reviewed again, they say so in a comment on the PR, and that round
-is run as a first one.
+is run as a first one. Link that comment in the review: it is how the
+coordinator knows the request has been met.
 
 ## Housekeeping PRs
 

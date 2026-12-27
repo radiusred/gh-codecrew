@@ -20,7 +20,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no
   push, which it used to leave out (#460), and when the operator reopens a
-  pull request the reviewer has already approved (#462).
+  pull request the reviewer has already approved. The seat that merges looks
+  for that comment first, and the review that answers it links it (#462).
 - The implementer contract asks for a self-check before opening the pull
   request and before pushing a fix: run what CI runs, and probe the guards
   the change could affect, not only the ones it edits. The pull request body
