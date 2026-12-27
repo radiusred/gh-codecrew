@@ -822,7 +822,10 @@ request on which nothing has reported yet, as just after a push, is given two
 minutes to report a first check before `NO_CHECKS`. When every check is
 green, and still is 30 seconds later — a job that needs another is registered
 only once that one ends — the verb reads every gate again and merges, pinned
-to the head it watched. Checks that are already green are not waited for. It
+to the head it watched. If a person has commented on the pull request since the
+wait began it refuses [`PR_COMMENTED`](SPEC.md#10-the-cli) with the comment's
+link instead, because the comment may ask for another review and no gate reads
+that; an App's comment does not count. Checks that are already green are not waited for. It
 never rebases or pushes. A read that fails is tried again, five in a row
 ending the wait. An App's installation token lives one hour, so mint one just
 before a wait, and keep `--timeout` under the hour: a token GitHub rejects
@@ -893,7 +896,9 @@ repository needs a workflow on `pull_request` before its first task:
 in a `note:` while the repository has none.
 [`CHECKS_PENDING`](SPEC.md#10-the-cli) — its checks are still
 running, or were when `--wait` ran out of time.
-[`HEAD_MOVED`](SPEC.md#10-the-cli) — the head changed during `--wait`. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
+[`HEAD_MOVED`](SPEC.md#10-the-cli) — the head changed during `--wait`.
+[`PR_COMMENTED`](SPEC.md#10-the-cli) — a person commented on the pull request
+during `--wait`. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
 [`NO_HOLDER_REVIEW`](SPEC.md#10-the-cli) — the reviewer seat's holder has not
 approved. [`NO_NONDOER_APPROVAL`](SPEC.md#10-the-cli) — the reviewer seat is
 operator-held and no non-author has approved.

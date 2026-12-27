@@ -41,6 +41,11 @@ var now = time.Now
 // head refuses here: what the caller asked to finish is no longer what would
 // merge.
 //
+// A person's comment posted on the pull request meanwhile refuses too. The
+// caller reads the comments right before finishing, because no gate reads an
+// operator's request for a new review (SPEC §7, "Reopening a PR"), and the
+// wait puts up to an hour between that reading and the merge.
+//
 // Green is read twice, a poll apart. A job that needs another one is
 // registered only when that one ends, and between the two everything
 // reported is green; without the second read the verb would be drawn to
@@ -49,6 +54,11 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 	start := now()
 	waited := func() time.Duration { return now().Sub(start).Round(time.Second) }
 	fmt.Fprintf(w, "waiting up to %s for the checks on PR #%d at %s\n", span(o.timeout), watched.Number, shortSHA(watched.HeadSHA))
+	prRef := tracker.IssueRef{Repo: watched.Repo, Number: watched.Number}
+	before, err := c.t.Comments(prRef)
+	if err != nil {
+		return nil, nil, err
+	}
 	settled, failures := false, 0
 	for {
 		pause := checksPoll
@@ -82,6 +92,10 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 			}
 			p, run, err = planFinish(c, ref, gates)
 		}
+		var after []tracker.Comment
+		if err == nil && p.refusal == nil && !p.waiting && settled {
+			after, err = c.t.Comments(prRef)
+		}
 		if err != nil {
 			// A long wait must outlive a network that blinks, and nothing
 			// gets past a token GitHub rejects.
@@ -106,11 +120,27 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 			return nil, nil, headMoved(watched, p.pr)
 		}
 		if !p.waiting && settled {
+			if said := newFromAPerson(before, after); said != nil {
+				return nil, nil, refuse("PR_COMMENTED", "@%s commented on PR #%d during the wait: %s — read it, and run the verb again if it does not ask for another review", said.Author, watched.Number, said.URL)
+			}
 			fmt.Fprintf(w, "checks finished after %s; every gate read again\n", span(waited()))
 			return p, run, nil
 		}
 		watched, settled = p.pr, !p.waiting
 	}
+}
+
+// newFromAPerson returns the first comment in after that is not in before
+// and that no App wrote: Apps report on checks as they finish, and only a
+// person reopens a review.
+func newFromAPerson(before, after []tracker.Comment) *tracker.Comment {
+	for i, c := range after {
+		known := slices.ContainsFunc(before, func(b tracker.Comment) bool { return b.URL == c.URL })
+		if !known && !strings.HasSuffix(c.Author, "[bot]") {
+			return &after[i]
+		}
+	}
+	return nil
 }
 
 func headMoved(watched, pr tracker.PR) error {

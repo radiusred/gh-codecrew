@@ -59,10 +59,14 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   that are still running and merges when they pass, for up to `--timeout`
   (50 minutes by default). It asks every other gate before it starts, stops
   as soon as one check fails, refuses the new code `HEAD_MOVED` when the head
-  changes, and reads every gate again before the merge. It never rebases or
+  changes, refuses `PR_COMMENTED` when a person comments on the pull request
+  meanwhile, and reads every gate again before the merge. It never rebases or
   pushes (#453).
 - Without `--wait` nothing changes. `--wait --dry-run` waits for nothing and
-  shows the checks gate as one the verb would wait for. (#464)
+  shows the checks gate as one the verb would wait for.
+- The implementer and coordinator contracts name `--wait` for an approved
+  pull request whose checks still run, in place of a dispatch or a poll per
+  try. (#464)
 
 ## [2.1.1] — 2026-10-10
 

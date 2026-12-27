@@ -186,6 +186,13 @@ Then, every run:
   ([SPEC §7, Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles));
   otherwise hand back naming the PR. The verb does not read this comment, so
   nothing else stops you, whatever dispatched you.
+- **Approved while checks still run? Let the verb wait.** `gh codecrew task
+  finish <n> --wait` merges when they pass and reads every gate again first;
+  do not poll and do not merge around it. Mint your token just before, since
+  it lives an hour. The wait puts time between your reading of the comments
+  and the merge, so a person's comment during it refuses `PR_COMMENTED`: read
+  it as above, then run the verb again or hand back
+  ([#453](https://github.com/radiusred/gh-codecrew/issues/453)).
 - **Landed means done.** When your PR has merged through `task finish`,
   your task is done: hand back to the coordination layer the way your
   platform wakes it, and never park yourself "until the coordinator's next

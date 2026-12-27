@@ -855,7 +855,9 @@ Three independent layers, attacking different failure modes:
    the verb to wait for them, up to a limit. A wait relaxes no gate: every
    other gate must pass before it starts, one failed check or a moved head
    (`refused[HEAD_MOVED]`) ends it, and every gate is read again, on the
-   head whose checks were watched, before the merge. It never rebases or
+   head whose checks were watched, before the merge. A person's comment on
+   the pull request during the wait ends it too (`refused[PR_COMMENTED]`):
+   it may reopen the PR (§7), which no gate reads. It never rebases or
    pushes.
 2. **Independent review** — the reviewer role holder's approval required to
    merge when the seat routes to a distinct principal; any non-doer approval
@@ -954,7 +956,7 @@ protocol minor is additive — new verbs, codes, records and contract text,
 with every pointer, layout and recorded comment the major accepted still
 valid — and its CLI reads an earlier minor's pointer as current (§5).
 
-**The refusal codes.** Fifty, and this table is the catalogue: a code
+**The refusal codes.** Fifty-one, and this table is the catalogue: a code
 absent from it is not one the protocol promises. Every row is raised as
 `refused[CODE]: detail` (§6), and every one of them exits `1`. "any verb"
 below means any verb that loads and validates the working repo's pointer —
@@ -1007,6 +1009,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `NO_WEBHOOK` | `identity webhook` | The App was minted without a webhook, and GitHub's API cannot create one. |
 | `OPEN_TASKS` | `milestone close` | Tasks under the milestone are still open. |
 | `PROTOCOL_MISMATCH` | any verb | A pointer's protocol major differs from the one this binary implements — the local one, or the hub's on the spoke's fetch (§5). |
+| `PR_COMMENTED` | `task finish` | A person commented on the pull request while `--wait` was waiting; the caller reads the comment before anything merges (§7, "Reopening a PR"). |
 | `REQUIREMENT_ID_MISMATCH` | `milestone close`, `milestone evidence` | An ID under `## Requirements` is not the milestone's own; the grammar is `M<milestone>-R<k>` (§4). |
 | `REQUIREMENT_UNDECLARED` | `milestone strike` | The ID to strike is not declared under that milestone's `## Requirements`. |
 | `REVIEW_NOT_COUNTED` | `task finish` | The protocol's review gate passed but GitHub's own required-review rule has not; the detail names the supported paths. |
