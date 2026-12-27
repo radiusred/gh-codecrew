@@ -42,8 +42,9 @@ read every seat's credentials through its own 401
    sending the reviewer to a head on which its seat has already approved or
    requested changes, unless something that verdict did not take in calls
    for another round: the PR's author answered a changes request, a gate
-   raised on the work was resolved, the approval was dismissed, or the
-   operator reopened the whole PR.
+   raised on the work was resolved, the approval was dismissed, the PR's
+   base branch is no longer the one the approval names, or the operator
+   reopened the whole PR.
    Each of these is one dispatch. One that arrives while a review is in
    flight waits for that review to land, never beside it, and is then still
    due unless the review took it in; for a reopening, that is when the
@@ -168,7 +169,7 @@ read every seat's credentials through its own 401
 
   | seat | deliverable | how you learn of it |
   |------|-------------|---------------------|
-  | implementer | PR opened; a fix pushed | GitHub's event — no hand-back |
+  | implementer | PR opened; a fix pushed; the PR's base branch changed | GitHub's event — no hand-back |
   | implementer or doc-synthesizer | findings answered on the PR, nothing pushed — "nothing left to fix" is an answer | hand-back naming the PR — no push event follows |
   | the operator | the whole PR reopened, in a comment on it | the operator wakes you, naming the PR — the seats' webhooks do not carry a comment |
   | whoever dismissed it | the reviewer seat's approval dismissed by hand, its latest verdict | they wake you, naming the PR — the implementer's receiver does nothing on GitHub's `dismissed` event, so this is its one path |

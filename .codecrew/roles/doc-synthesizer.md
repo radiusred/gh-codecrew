@@ -87,8 +87,10 @@ slug from `roles.doc-synthesizer.identity` (`app:<slug>`).
   if the operator has reopened the whole PR, merge only on an approval that
   still counts
   ([SPEC §7, Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
-  and otherwise hand back. That answers the reason the record was once a
-  task — a document PR with no owner and nothing that could merge it
+  and otherwise hand back. An approval that names another base branch than the
+  PR has now, or names none and is older than a base change, does not count
+  either. That answers the reason the record was once a task — a document PR
+  with no owner and nothing that could merge it
   ([#119](https://github.com/radiusred/gh-codecrew/issues/119), finding
   27; [#349](https://github.com/radiusred/gh-codecrew/issues/349)).
 - **If the record needs a Decision of your own, stop and ask for a task.**

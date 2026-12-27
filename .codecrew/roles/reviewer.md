@@ -61,8 +61,11 @@ an agent-gated merge into a self-approval.
      then the PR is theirs, even if the operator has reopened it or a gate
      was resolved.
    - **It approved the PR's current head:** a round is due only if the
-     approval was dismissed, a gate raised since was resolved, or the
-     operator's request to reopen the whole PR is unmet.
+     approval was dismissed, a gate raised since was resolved, the
+     operator's request to reopen the whole PR is unmet, or the PR has another
+     base branch (`gh pr view <n> --json baseRefName`) than the approval
+     names. If it names none, a base change in the PR's timeline since the
+     approval makes one due.
    - **It approved an earlier head:** a round is due.
 
    If none is due, post nothing, say so in your hand-back, and stop. If one
@@ -152,7 +155,8 @@ it says what goes wrong if the PR merges as it is.
   answered with a reason you accept;
 - a defect in what was pushed since the head of your seat's last verdict, a
   dismissed verdict included; a comment-only review does not move that point.
-  What a rebase brings in from the base branch is not the PR's;
+  If the PR's base branch changed since that verdict was read, what the new
+  base added to the diff counts as pushed since. What a rebase brings in from the base branch is not the PR's;
 - a refusal this contract makes mandatory, whichever round first sees it:
   the housekeeping test or the milestone record's (below), a closing
   reference beyond the task, an unresolved `cc:needs-decision`;
@@ -242,10 +246,12 @@ gh api 'repos/{owner}/{repo}/pulls/<n>/reviews' -f commit_id=<the commit you rea
   -f event=APPROVE -F body=@verdict.md
 ```
 
-If the head has moved, post on the commit you read all the same: the push
-brings its own round. In pure solo, open the comment your findings land as
-with the verdict and the full commit: `**Reviewed <commit>:** changes
-requested`, or `nothing blocking`.
+Open the body with the commit and the base branch you read it against,
+because a changed base changes the diff and leaves the head alone:
+`**Reviewed <full commit> against <base>.**` If either has moved while you
+worked, post what you read all the same: the change brings its own round. In
+pure solo, open the comment your findings land as with that line, followed by
+`Changes requested.` or `Nothing blocking.`
 
 **Landed means done.** When your review is posted, your task is done: hand
 back to the coordination layer the way your platform wakes it, and never
