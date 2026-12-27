@@ -743,6 +743,7 @@ gh codecrew task start myorg/service#12
 
 ```
 gh codecrew task finish <ref> [--operator-confirm]
+                        [--piece PR]
                         [--bypass]
                         [--wait [--timeout D]]
                         [--dry-run]
@@ -810,6 +811,18 @@ the task's own repo that holds the merged branch — fetches with prune,
 switches to the default branch if that branch is checked out, fast-forwards
 it, and deletes the local task branch. Nothing after the merge refuses.
 
+With `--piece <pr>`, it merges a pull request that is only part of the task
+([SPEC §4](SPEC.md#4-state-model)) and leaves the task open. The named pull
+request takes the place of the one that closes the task: it must be open, in
+the task's own repo, have a line in its body that starts `Part of #<n>`
+naming the task, and not close it — by a closing keyword in its body or in a
+commit message, which a rebase merge carries to the default branch, or by a
+link made on GitHub. Every other gate is the same. After the merge the verb
+comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
+@<login> …`, reads the task back once, and prints that it stays open, or a
+`note:` if it closed. It closes no adopted capture. It then deletes the head
+branch and tidies the clone as above. The other options combine with it.
+
 With `--wait`, checks that are still running are waited for instead of
 refused. Every other gate is asked first, those after the checks included, so
 a missing approval refuses at once and not after the wait. The verb then
@@ -857,6 +870,7 @@ with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 | Option | Argument | Default | Effect |
 |--------|----------|---------|--------|
 | `--operator-confirm` | none | off | Solo tier: records an explicit operator confirmation on the pull request in place of a non-doer approval. A crew identity is refused. |
+| `--piece` | `<pr>` | none | Merges this pull request, which is only part of the task, through the same gates; the task stays open. A number, or `owner/repo#n` in the task's own repo. |
 | `--bypass` | none | off | Merges with the ruleset's administrator bypass when GitHub does not count the recorded approval, recorded as a comment on the pull request. For a human operator the ruleset lists as a bypass actor; a crew identity is refused. The merge is the same request to GitHub's merge endpoint, and GitHub decides eligibility. |
 | `--wait` | none | off | Waits for checks that are still running, then reads every gate again and merges. |
 | `--timeout` | duration, such as `20m` or `1h30m` | `50m` | How long `--wait` waits before it refuses `CHECKS_PENDING`. Only with `--wait`. |
@@ -903,7 +917,10 @@ closed. [`GATED`](SPEC.md#10-the-cli) — the task carries `cc:needs-decision`.
 removed with no `**Gate resolved:**` comment answering it.
 [`NOT_OWNER`](SPEC.md#10-the-cli) — the caller is not the seat that started
 the task, or nothing records a start. [`NO_PR`](SPEC.md#10-the-cli) — no open
-pull request closes the task. [`WRONG_BASE`](SPEC.md#10-the-cli) — it merges
+pull request closes the task, or the one given to `--piece` is not open.
+[`PIECE_CLOSES_TASK`](SPEC.md#10-the-cli) — the one given to `--piece` would
+close the task. [`PIECE_UNLINKED`](SPEC.md#10-the-cli) — it does not say it is
+part of the task. [`WRONG_BASE`](SPEC.md#10-the-cli) — it merges
 into a branch other than the repository's default branch, or its base changed
 after the gates read it.
 [`NO_CHECKS_PERMISSION`](SPEC.md#10-the-cli) — the caller's installation
@@ -946,6 +963,7 @@ too, or when GitHub refuses the merge.
 gh codecrew task finish 12 --dry-run
 gh codecrew task finish 12
 gh codecrew task finish 12 --operator-confirm   # solo tier, human operator
+gh codecrew task finish 12 --piece 34            # PR 34 is part of task 12
 gh codecrew task finish 12 --wait --timeout 20m # merge when the checks finish
 ```
 

@@ -72,6 +72,7 @@ type Venue struct {
 	OpenPRsFn               func(string) ([]tracker.OpenPR, error)
 	PRInfoFn                func(string, int) (tracker.PR, error)
 	ClosingReferencesFn     func(string, int) ([]tracker.TitledIssue, error)
+	PRTextFn                func(string, int) (tracker.PRText, error)
 	MergePRFn               func(string, int, string) error
 	MergePRBypassFn         func(string, int, string) error
 	ReportedChecksFn        func(string, string) ([]string, error)
@@ -314,6 +315,14 @@ func (v *Venue) ClosingReferences(repo string, number int) ([]tracker.TitledIssu
 		return v.ClosingReferencesFn(repo, number)
 	}
 	return nil, nil
+}
+
+func (v *Venue) PRText(repo string, number int) (tracker.PRText, error) {
+	v.record("PRText", repo, number)
+	if v.PRTextFn != nil {
+		return v.PRTextFn(repo, number)
+	}
+	return tracker.PRText{}, nil
 }
 
 func (v *Venue) MergePR(repo string, number int, sha string) error {

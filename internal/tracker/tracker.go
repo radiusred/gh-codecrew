@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -182,6 +183,12 @@ type OpenPR struct {
 	Body    string
 }
 
+// PRText is what a pull request says, in its body and its commits.
+type PRText struct {
+	Body    string
+	Commits []string // each commit's whole message
+}
+
 // Approval is one login's approving review and the commit it was made on.
 type Approval struct {
 	Login  string
@@ -295,6 +302,10 @@ type Tracker interface {
 	// prose the protocol never treats as a reference (#303). Titled,
 	// because a note about an issue nobody meant to close has to name it.
 	ClosingReferences(repo string, number int) ([]TitledIssue, error)
+	// PRText returns what a pull request says: its body, and the full
+	// message of each of its commits, which a rebase merge puts on the base
+	// branch as they are.
+	PRText(repo string, number int) (PRText, error)
 	// MergePR asks GitHub to rebase-merge a PR whose head is still sha —
 	// the head task finish gated. GitHub evaluates the request, a ruleset
 	// bypass the caller holds included, and a refusal comes back as its
@@ -977,26 +988,64 @@ func UnresolvedGates(comments []Comment) []Comment {
 	return open
 }
 
-// closingWords matches a closing keyword and the issue it closes, as GitHub
-// reads one in prose: #12, owner/repo#12, or the issue's URL. Its groups are
-// the repo of the short form, the repo of the URL, and the number.
-var closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+` +
-	`(?:([\w.-]+/[\w.-]+)?#|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`)
+// issueRefText matches a reference to an issue as GitHub reads one in prose:
+// #12, owner/repo#12, or the issue's URL. Its groups are the repo of the
+// short form, the repo of the URL, and the number.
+const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|https://github\.com/([\w.-]+/[\w.-]+)/issues/)(\d+)\b`
 
-// SaysItCloses reports whether a pull request body in the task's own repo
-// asks for the task to be closed. It is what the author wrote, not what
-// GitHub will do: ClosingReferences answers that, and nothing merges on this.
-func SaysItCloses(body string, task IssueRef) bool {
-	for _, m := range closingWords.FindAllStringSubmatch(StripCode(NormalizeLineEndings(body)), -1) {
+var (
+	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
+	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+` + issueRefText)
+)
+
+func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {
+	for _, m := range pattern.FindAllStringSubmatch(text, -1) {
 		repo := m[1] + m[2]
 		if repo == "" {
-			repo = task.Repo
+			repo = ref.Repo
 		}
-		if strings.EqualFold(repo, task.Repo) && m[3] == strconv.Itoa(task.Number) {
+		if strings.EqualFold(repo, ref.Repo) && m[3] == strconv.Itoa(ref.Number) {
 			return true
 		}
 	}
 	return false
+}
+
+// SaysItCloses reports whether a pull request body in the task's own repo
+// asks for the task to be closed. It is what the author wrote, not what
+// GitHub will do: ClosingReferences answers that.
+func SaysItCloses(body string, task IssueRef) bool {
+	return namesRef(closingWords, StripCode(NormalizeLineEndings(body)), task)
+}
+
+// PartOf reports whether the pull request, in the task's own repo, says it
+// is part of task: a line of its body opening `Part of #<n>`. A mention of
+// the task anywhere else is prose — `Unlike #12` belongs to nothing — and so
+// is a ref inside code, by the rule every other reader here keeps.
+func (t PRText) PartOf(task IssueRef) bool {
+	return namesRef(partOfLine, StripCode(NormalizeLineEndings(t.Body)), task)
+}
+
+// Closes reports whether the pull request's own text would close task on
+// merge: a closing keyword before its ref in the body, or in a commit
+// message, where GitHub acts on it once the commit is on the default branch
+// and its list of the pull request's closing references does not show it.
+func (t PRText) Closes(task IssueRef) bool {
+	if SaysItCloses(t.Body, task) {
+		return true
+	}
+	return slices.ContainsFunc(t.Commits, func(message string) bool { return namesRef(closingWords, message, task) })
+}
+
+// PieceRecord is the comment task finish --piece leaves on the task: which
+// part of it merged, as which commit, and who merged it. sha is empty when
+// GitHub has not reported the merge commit.
+func PieceRecord(pr IssueRef, sha, login string) string {
+	commit := ""
+	if sha != "" {
+		commit = " as " + sha
+	}
+	return fmt.Sprintf("**Partial PR merged:** %s%s, by @%s with `gh codecrew task finish --piece` (SPEC §4). The task stays open until the pull request that closes it merges.", pr, commit, login)
 }
 
 // StartRecord is the exact comment task start posts for every start; a

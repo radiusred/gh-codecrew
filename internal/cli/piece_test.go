@@ -1,0 +1,198 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/radiusred/gh-codecrew/internal/tracker"
+)
+
+// pieceFinish is a task delivered in parts, and PR #9 one of them: nothing
+// closes the task yet, and the PR would close nothing.
+func pieceFinish() *finishFake {
+	f := cleanFinish()
+	f.prs, f.closes = nil, nil
+	f.stillOpen = -1
+	f.mergeSHA = "d1ff00d"
+	f.body = "## Adopts\n- #193 — a capture\n"
+	f.text = tracker.PRText{Body: "Part of #7\n\nThe first half.", Commits: []string{"feat: half of it (#7)\n\nfix the parser for #7 as well"}}
+	return f
+}
+
+func runPiece(f *finishFake, o finishOptions) (string, error) {
+	o.piece = 9
+	var buf bytes.Buffer
+	err := runTaskFinish(finishCtx(f, crewRoles), &buf, f.task.Ref, o, false)
+	return buf.String(), err
+}
+
+// The merge, one record on the task, the branch gone, and the task and the
+// captures it adopted left as they were.
+func TestPieceMergesAndLeavesTheTaskOpen(t *testing.T) {
+	f := pieceFinish()
+	out, err := runPiece(f, finishOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "merge,comment: " + tracker.PieceRecord(tracker.IssueRef{Repo: "o/r", Number: 9}, "d1ff00d", "myorg-coder[bot]") + ",delete task/7-x"
+	if got := strings.Join(f.writes, ","); got != want {
+		t.Errorf("wrote  %s\nwant   %s", got, want)
+	}
+	if len(f.merged) != 1 || f.merged[0] != "abc" {
+		t.Errorf("merged %v, want the gated head", f.merged)
+	}
+	if len(f.closed) != 0 {
+		t.Errorf("closed %v", f.closed)
+	}
+	for _, want := range []string{"merged PR #9\n", "recorded on o/r#7\n", "o/r#7 stays open\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPieceDryRun(t *testing.T) {
+	f := pieceFinish()
+	var buf bytes.Buffer
+	if err := runTaskFinish(finishCtx(f, crewRoles), &buf, f.task.Ref, finishOptions{piece: 9}, true); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{"gate partial PR: ok\n", "would merge PR #9 (rebase)\n", "would comment on o/r#7: **Partial PR merged:** o/r#9", "would leave o/r#7 open\n", "would delete head task/7-x\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	for _, not := range []string{"closing PR", "adopted", "closes via"} {
+		if strings.Contains(out, not) {
+			t.Errorf("a partial finish mentions %q:\n%s", not, out)
+		}
+	}
+	if len(f.writes) != 0 {
+		t.Errorf("the dry run wrote %v", f.writes)
+	}
+}
+
+func TestPieceGateRefusals(t *testing.T) {
+	task := tracker.TitledIssue{Ref: tracker.IssueRef{Repo: "o/r", Number: 7}}
+	for _, tc := range []struct {
+		name, code string
+		spoil      func(*finishFake)
+	}{
+		{"GitHub reads a closing reference", "PIECE_CLOSES_TASK", func(f *finishFake) { f.closes = []tracker.TitledIssue{task} }},
+		{"the body closes it, GitHub's list lagging", "PIECE_CLOSES_TASK", func(f *finishFake) { f.text.Body += "\n\nCloses #7" }},
+		{"a commit closes it", "PIECE_CLOSES_TASK", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "feat: x\n\nFixes #7") }},
+		{"no link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Half of the work." }},
+		{"a mention is not a link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Unlike #7, this is part of #8." }},
+		{"another task's part", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Part of #70" }},
+		{"merged already", "NO_PR", func(f *finishFake) { f.pr.Open, f.pr.Merged = false, true }},
+		{"closed", "NO_PR", func(f *finishFake) { f.pr.Open = false }},
+		// And the gates the closing pull request gets, on this one.
+		{"gated task", "GATED", func(f *finishFake) { f.task.Labels = append(f.task.Labels, tracker.LabelNeedsDecision) }},
+		{"another seat", "NOT_OWNER", func(f *finishFake) { f.viewer = "myorg-reviewy[bot]" }},
+		{"another base", "WRONG_BASE", func(f *finishFake) { f.pr.BaseRef = "task/7-first" }},
+		{"no checks", "NO_CHECKS", func(f *finishFake) { setChecks(f, "none") }},
+		{"running checks", "CHECKS_PENDING", func(f *finishFake) { setChecks(f, "running") }},
+		{"failed checks", "CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed") }},
+		{"no review", "NO_HOLDER_REVIEW", func(f *finishFake) { f.pr.ApprovedBy = nil }},
+		{"an old approval", "APPROVAL_STALE", func(f *finishFake) {
+			f.pr.ApprovedBy, f.pr.StaleApprovals = nil, []tracker.Approval{{Login: "myorg-reviewy[bot]", Commit: "0ld"}}
+		}},
+		{"an uncounted review", "REVIEW_NOT_COUNTED", func(f *finishFake) { f.pr.ReviewDecision = "REVIEW_REQUIRED" }},
+	} {
+		f := pieceFinish()
+		tc.spoil(f)
+		_, err := runPiece(f, finishOptions{})
+		t.Log(tc.name)
+		wantRefused(t, f, err, tc.code)
+	}
+}
+
+// What cannot be read cannot be ruled out: the merge does not happen.
+func TestPieceStopsOnAnUnreadablePullRequest(t *testing.T) {
+	for _, spoil := range []func(*finishFake){
+		func(f *finishFake) { f.textErr = errors.New("HTTP 502") },
+		func(f *finishFake) { f.closesErr = errors.New("HTTP 502") },
+	} {
+		f := pieceFinish()
+		spoil(f)
+		if _, err := runPiece(f, finishOptions{}); err == nil || len(f.merged) != 0 {
+			t.Errorf("err %v, merged %v", err, f.merged)
+		}
+	}
+}
+
+// After the merge nothing refuses: a record that will not post is printed
+// for a human to post, and a task that closed anyway is said to have.
+func TestPieceAfterTheMergeOnlyNotes(t *testing.T) {
+	f := pieceFinish()
+	f.commented = errors.New("HTTP 403")
+	f.stillOpen = 0
+	out, err := runPiece(f, finishOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"note: could not record the merge on o/r#7 (HTTP 403); post it by hand: **Partial PR merged:** o/r#9 as d1ff00d", "note: o/r#7 is closed after the merge"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// --wait watches the partial pull request, and its own gate is read again
+// with the others: a body edited to close the task during the wait refuses.
+func TestPieceWaits(t *testing.T) {
+	fakeClock(t)
+	for code, during := range map[string]func(*finishFake){
+		"":                  func(*finishFake) {},
+		"PIECE_CLOSES_TASK": func(f *finishFake) { f.text.Body += "\nCloses #7" },
+	} {
+		f := pieceFinish()
+		setChecks(f, "running")
+		f.onRead = func(n int) error {
+			if n == 2 {
+				setChecks(f, "green")
+				during(f)
+			}
+			return nil
+		}
+		_, err := runPiece(f, finishOptions{wait: true, timeout: defaultWaitTimeout})
+		if code != "" {
+			wantRefused(t, f, err, code)
+		} else if err != nil || len(f.merged) != 1 {
+			t.Errorf("err %v, merged %v", err, f.merged)
+		}
+	}
+}
+
+// Plain task finish is not a way round: it still takes only the pull
+// request that closes the task.
+func TestPlainFinishIgnoresAPartialPullRequest(t *testing.T) {
+	f := pieceFinish()
+	err := runTaskFinish(finishCtx(f, crewRoles), io.Discard, f.task.Ref, finishOptions{}, false)
+	wantRefused(t, f, err, "NO_PR")
+}
+
+// A closing keyword added to a partial pull request at the end of a wait is
+// seen by the last look: the merge would close the task.
+func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
+	for code, body := range map[string]string{"PIECE_CLOSES_TASK": "Part of #7\n\nCloses #7", "PIECE_UNLINKED": "A part."} {
+		fakeClock(t)
+		f := pieceFinish()
+		setChecks(f, "running")
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == 5 {
+				f.text.Body = body
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{piece: 9})
+		wantRefused(t, f, err, code)
+	}
+}

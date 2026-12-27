@@ -71,6 +71,19 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   pull request whose checks still run, in place of a dispatch or a poll per
   try. (#464)
 
+### A task can be delivered as several pull requests
+
+- `task finish` found the pull request that closes the task and merged only
+  that one, so a task delivered in parts had its earlier parts merged by
+  hand, past the gates. `task finish <n> --piece <pr>` puts a partial pull
+  request through the same gates and merges it. The task stays open, keeps
+  its adopted captures, and gets one comment naming the part and its merge
+  commit. The verb refuses the new code `PIECE_UNLINKED` for a pull request
+  whose body does not open a line with `Part of #<n>`, and
+  `PIECE_CLOSES_TASK` for one that would close the task (#452).
+- SPEC §4 says how such a task is planned and which pull request closes it. A
+  task with one pull request is finished as before. (#467)
+
 ## [2.1.1] — 2026-10-10
 
 The first patch under protocol 2.1, carrying what the fleet's first

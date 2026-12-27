@@ -45,6 +45,9 @@ type finishFake struct {
 	rulesErr      error               // what the rules endpoint answers with — a 404 on a plan without rulesets
 	reported      map[string][]string // the check names reported on each head SHA
 	checksErr     error               // when set, what the reported-checks read fails with
+	text          tracker.PRText
+	textErr       error
+	commented     error // when set, what a comment on the task fails with
 	// After the merge the fake plays GitHub's close: the task reads closed
 	// once stillOpen reads have found it open (negative: it never closes),
 	// and a capture the verb closed reads closed unless captureOpen names it.
@@ -118,7 +121,11 @@ func (f *finishFake) ClosingReferences(string, int) ([]tracker.TitledIssue, erro
 	}
 	return f.closes, nil
 }
+func (f *finishFake) PRText(string, int) (tracker.PRText, error) { return f.text, f.textErr }
 func (f *finishFake) Comment(ref tracker.IssueRef, body string) error {
+	if f.commented != nil && ref == f.task.Ref {
+		return f.commented
+	}
 	f.writes = append(f.writes, "comment: "+firstLine(body))
 	if ref.Number == f.pr.Number {
 		f.prComments = append(f.prComments, tracker.Comment{Author: f.viewer, Body: body, URL: fmt.Sprintf("own-%d", len(f.writes)), Created: now()})

@@ -38,6 +38,7 @@ verbs:
                                              recorded under ## Adopts and closed by task finish)
   task start <ref>                           assign, verify plan, create linked branch
   task finish <ref> [--operator-confirm]     enforce gates, rebase-merge, close the adopted captures; deletes the head branch and tidies this clone
+           [--piece PR]                      (merge a PR that is only part of the task, through the same gates; the task stays open)
            [--bypass]                        (recorded admin merge when GitHub won't count the approval)
            [--wait [--timeout D]]            (wait for running checks, 50m by default, then read every gate again and merge)
            [--dry-run]                       (print every gate and what it would do; write nothing)

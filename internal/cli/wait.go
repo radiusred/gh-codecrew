@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -347,6 +348,11 @@ func (wd *waited) unchanged(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finis
 		return refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
 	case !current.ChecksOK:
 		return refuse("CHECKS_PENDING", "PR #%d's checks were green and no longer all are — not merged: run the verb again", pr.Number)
+	}
+	if o.piece != 0 {
+		if refused, err := pieceRefusal(c.t, ref, current); err != nil || refused != nil {
+			return cmp.Or(err, refused)
+		}
 	}
 	fresh := *c
 	fresh.teams = nil
