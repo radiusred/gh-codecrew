@@ -152,10 +152,11 @@ read every seat's credentials through its own 401
   Plan. A housekeeping PR (SPEC §4) has no task:
   dispatch the reviewer when it opens, as for any PR; changes requested
   saying it needs a task means opening one; approved (or, in pure solo,
-  confirmed by the operator) means its author rebase-merges it — no
-  `task finish`, and nothing for you to run. The milestone record is such
-  a PR, and its author is the doc-synthesizer: changes requested → the
-  doc-synthesizer, then the reviewer again on the same terms — unless the
+  confirmed by the operator) on its current head means its author
+  rebase-merges it, with no `task finish` and nothing for you to run; an
+  approval on an earlier head means the push's review is still due. The
+  milestone record is such a PR, and its author is the doc-synthesizer:
+  changes requested → the doc-synthesizer, then the reviewer again on the same terms — unless the
   review says the record needs a task, which you then open.
 - **One wake path per transition.** A transition GitHub emits — a PR
   opened, a review posted, a merge — travels by that event and is never

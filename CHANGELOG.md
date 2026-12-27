@@ -25,7 +25,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   a fix (#473). The reviewer's seat has one session on a pull request at a
   time, and one sent twice for the same round posts one verdict. That verdict
   is posted on the commit the reviewer read, so a push that lands during a
-  review is never approved unread (#476).
+  review is never approved unread, and the author of a housekeeping pull
+  request merges only the commit that was approved (#476).
   The coordinator contract says a dispatch brief does not widen a later round:
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no

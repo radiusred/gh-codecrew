@@ -81,7 +81,11 @@ Then, every run:
   human's approval when it is `~` and you are not the operator; in pure
   solo, the operator's confirmation comment on the PR. Once that is on the
   PR and the checks it reports are green, you rebase-merge it yourself —
-  no verb gates it, so nothing but this contract stops an early merge.
+  no verb gates it, so nothing but this contract stops an early merge. The
+  approval must be on the PR's current head, since nothing else has been
+  read; name that commit, so a push that lands meanwhile stops the merge:
+  `gh pr merge <n> --rebase --match-head-commit <the approved commit>`. In
+  pure solo it is the commit the operator confirmed.
 - **Plan before the first commit.** Write or update the Plan section of the
   task issue: intended changes, requirement IDs covered, ask-the-human points.
   Trivial tasks get trivial plans, never absent ones.

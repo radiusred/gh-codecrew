@@ -437,8 +437,10 @@ it enforces in addition:
 | Operator-held (`~`), the PR authored by someone else (an App-held seat, a colleague) | A non-author human's approval — the rule `task finish` applies as `NO_NONDOER_APPROVAL`. |
 | Pure solo: operator-held, and the operator is the author | An operator confirmation comment on the PR, in the form `task finish --operator-confirm` posts, stating that no independent principal exists. A crew identity never posts one. The strongly encouraged form is still a clean-context model review whose findings land on the PR first. |
 
-In every case the repository's checks are green where it reports any. The
-PR's author then rebase-merges it; no verb gates the merge, so the contracts
+In every case the approval, or in pure solo the confirmation, is for the PR's
+current head, and the repository's checks are green where it reports any. The
+merge names that commit (`gh pr merge --match-head-commit`), so a push nobody
+has reviewed stops it. The PR's author then rebase-merges it; no verb gates the merge, so the contracts
 (§7) are the fence: the reviewer refuses a PR that fails the test and sends
 it back for a task, and a seat never merges a housekeeping PR before its
 approval is on it. The milestone record's author is the doc-synthesizer,

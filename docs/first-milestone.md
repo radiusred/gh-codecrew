@@ -383,8 +383,11 @@ Nothing checks that comment's wording; it is the record that you looked
 before merging. Then merge it yourself:
 
 ```sh
-gh pr merge 4 --rebase --delete-branch   # your record PR's number
+gh pr merge 4 --rebase --delete-branch --match-head-commit <commit>
 ```
+
+4 is your record PR's number, and `<commit>` is the full hash of the commit
+you confirmed: a push that lands after it stops the merge.
 
 The roadmap lists finished milestones; `gh codecrew status` reports the
 open one.
