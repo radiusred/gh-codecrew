@@ -219,7 +219,7 @@ work — a sub-agent, or a different coding tool — give it the reviewer's
 instructions (`gh codecrew roles show reviewer` prints them), and have it
 post its findings as a comment on the PR. Those instructions also serve a
 reviewer with its own GitHub App identity, so skip their identity steps
-when solo: minting a token, posting with `gh pr review` as `<slug>[bot]`,
+when solo: minting a token, posting a review as `<slug>[bot]`,
 and stopping if it shares the PR author's identity. Your reviewer works
 under your own `gh` login and leaves a comment instead.
 Read its findings and the diff, fix what needs fixing, and when you're

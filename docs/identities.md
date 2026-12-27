@@ -362,8 +362,9 @@ however it is triggered:
   reviewers field — Apps are not review-requestable, and the implementer
   contract says to stand down rather than gate on it. The dispatched session
   reads the PR cold and posts its review directly:
-  `GH_TOKEN=$tok gh pr review <n> --request-changes --body …` and, when
-  satisfied, `--approve`. Whether that approval also *satisfies a
+  through the reviews API, naming the commit it read, because `gh pr review`
+  would put the verdict on whatever the head is by then (the reviewer
+  contract, "Transact", has the command). Whether that approval also *satisfies a
   required-review count* turns on the App's access: write-access Apps
   count, read-only Apps do not (see Known quirks below).
 

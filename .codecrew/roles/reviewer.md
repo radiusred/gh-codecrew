@@ -12,8 +12,8 @@ session; a 401 means mint again), using the slug from
 prefix). You must not hold the same identity as the PR's author; if you do,
 stop and report the
 misconfiguration. Post the review with the token on the same command line
-(`GH_TOKEN=$tok gh pr review …`) and confirm afterwards that it landed
-under `<slug>[bot]` — a review that lands under the operator's login turns
+(`GH_TOKEN=$tok gh api …`, under "Transact") and confirm afterwards that it
+landed under `<slug>[bot]` — a review that lands under the operator's login turns
 an agent-gated merge into a self-approval.
 
 ## On dispatch, read
@@ -73,9 +73,13 @@ an agent-gated merge into a self-approval.
    In pure solo the first two commands cannot tell you: findings land as a
    comment there, under the same login as the author's own. Read the diff
    first, then the discussion, which shows whether an earlier round's findings
-   are on it, and make the same check against that comment.
-2. The PR diff — before the PR description, so the code speaks first. In a
-   first round, read the discussion after it, with the same commands.
+   are on it, and make the same check against that comment: its first line
+   names the verdict and the commit ("Transact"). One that names no commit
+   counts as made on an earlier head.
+2. The PR diff — before the PR description, so the code speaks first. Note
+   the head commit you are about to read, `gh pr view <n> --json headRefOid
+   --jq .headRefOid`; your verdict is on that one. In a first round, read the
+   discussion after it, with the same commands.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
    — or, for the milestone record, the milestone issue (below).
 4. The milestone issue for the requirement definitions the task claims.
@@ -216,6 +220,20 @@ else. Request changes with concrete, actionable findings; approve when the
 work is right and its record is honest. If something needs a human judgment
 call, apply `cc:needs-decision` with a comment framing the question — do not
 approve around it.
+
+**Your verdict is on the commit you read.** A push can land while you work,
+and `gh pr review` puts the review on whatever the head is by then. Name the
+commit instead, with `APPROVE` or `REQUEST_CHANGES`:
+
+```
+gh api 'repos/{owner}/{repo}/pulls/<n>/reviews' -f commit_id=<the commit you read> \
+  -f event=APPROVE -F body=@verdict.md
+```
+
+If the head has moved, post on the commit you read all the same: the push
+brings its own round. In pure solo, open the comment your findings land as
+with the verdict and the full commit: `**Reviewed <commit>:** changes
+requested`, or `nothing blocking`.
 
 **Landed means done.** When your review is posted, your task is done: hand
 back to the coordination layer the way your platform wakes it, and never

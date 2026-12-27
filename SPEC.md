@@ -783,7 +783,8 @@ App creation). v1 roles:
   operator reopens the whole PR, in a comment on it ("Reopening a PR", below).
   The seat has one session on a PR at a time, which the dispatching platform
   or operator sees to. Sent twice for one round, it finds its verdict there
-  and posts nothing
+  and posts nothing. A verdict names the commit that was read, not whatever
+  the head is when it is posted, and in pure solo the findings comment names it
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
