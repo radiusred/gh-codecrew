@@ -215,12 +215,14 @@ Then, every run:
   ([SPEC §7, What an approval covers](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
   and hand back if not; the verb does not read that either. For such a PR,
   wait for its checks with `gh pr checks <n> --watch`, then compare, then run
-  plain `task finish` at once, never `--wait`.
+  plain `task finish` at once, never `--wait`. While no check has reported,
+  that command stops at once with `no checks reported`: run it again every 30
+  seconds for up to two minutes, as `--wait` does, then hand back naming the
+  PR. If a check fails, the PR is yours to fix.
 - **Approved while checks still run? Let the verb wait**, unless the PR was
   ever given another base branch (above). `gh codecrew task finish <n> --wait`
   merges when they pass and reads every gate again first; do not poll and do
-  not merge around it. Mint your token just before, since
-  it lives an hour. The wait puts time between your reading of the comments
+  not merge around it. Mint your token just before, since it lives an hour. The wait puts time between your reading of the comments
   and the merge, so a person's comment during it refuses `PR_COMMENTED`: read
   it as above, then run the verb again or hand back
   ([#453](https://github.com/radiusred/gh-codecrew/issues/453)).
