@@ -747,13 +747,14 @@ App creation). v1 roles:
   dismissed since included; a comment-only review is no round, except that in
   pure solo the comment the findings land as is one. A later round
   requests changes only for an earlier blocking finding still open, a defect
-  in what was pushed since, a refusal the contract makes mandatory, or a
-  serious defect an earlier round missed; the rest is a non-blocking note.
+  in what was pushed since the head of the seat's last verdict, a refusal the
+  contract makes mandatory, or a serious defect an earlier round missed; the
+  rest is a non-blocking note.
   In every later round the reviewer first reads all its seat's earlier reviews
-  on the PR, whether or not it remembers them, and the PR's comments and
-  inline threads since, where an answer without a push or the operator's
-  request to reopen lands. Only the operator reopens the whole PR, in a
-  comment on it ("Reopening a PR", below)
+  on the PR, whether or not it remembers them, any dismissal of one with its
+  reason, and the PR's comments and inline threads since, where an answer
+  without a push or the operator's request to reopen lands. Only the
+  operator reopens the whole PR, in a comment on it ("Reopening a PR", below)
   ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
@@ -768,8 +769,8 @@ App creation). v1 roles:
   (`--requirement`) and tasks, dispatches the four crew seats by the routing
   table, owns the review loop in both directions (reviewer on a PR,
   implementer on changes requested, the reviewer again once the findings are
-  fixed or answered or the operator reopens the whole PR, the task's owner on
-  approval) with a brief that never widens a later round, raises
+  fixed or answered, its latest verdict is dismissed by hand or the operator
+  reopens the whole PR, the task's owner on approval) with a brief that never widens a later round, raises
   the gates only a human can answer, and drives `milestone evidence` and
   `milestone close`. It never writes code, reviews, QA verdicts or merges; its
   App holds contents: read, issues: write, pull requests: read and
