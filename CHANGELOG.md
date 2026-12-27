@@ -82,6 +82,9 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   whose body does not open a line with `Part of #<n>`, and
   `PIECE_CLOSES_ISSUE` for one that would close the task or any other issue,
   and `PIECE_TOO_LONG` for one with more commits than GitHub lists (#452).
+- `task finish` ignored an argument after the task and every option behind
+  it. It is an error now, so a `--piece` there cannot be lost and the whole
+  task finished (#467).
 - `milestone close` gathers the decisions recorded on partial pull requests
   with the rest, from the comment each merge left on the task, once GitHub
   confirms the pull request merged and is part of it.

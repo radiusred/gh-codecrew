@@ -431,7 +431,7 @@ Decision and Deviation comments — the milestone issue's own, its tasks' and
 their PRs', the merged partial ones included — as raw material for the
 doc-synthesizer. A comment that records a partial pull request which has not
 merged, does not say it is part of the task or does not exist gets a `note:`
-and is left out.
+and is left out, in a dry run too.
 
 **Options**
 
@@ -827,6 +827,9 @@ comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head
 branch and tidies the clone as above. The other options combine with it.
+
+The task is the one argument that is not an option, before or after all of
+them. Another is an error, since no option after it is read.
 
 With `--wait`, checks that are still running are waited for instead of
 refused. Every other gate is asked first, those after the checks included, so

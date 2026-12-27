@@ -380,7 +380,11 @@ var pieceGates = func() []string {
 	return gates
 }()
 
-func taskFinish(w io.Writer, args []string) error {
+func taskFinish(w io.Writer, args []string) error { return finishArgs(w, args, load) }
+
+// finishArgs reads the command line. load is a parameter so a test can give
+// a line that would merge something a project to merge it in.
+func finishArgs(w io.Writer, args []string, load func() (*ctx, error)) error {
 	refArg, args := splitLeadingRef(args)
 	fs := flag.NewFlagSet("task finish", flag.ContinueOnError)
 	operatorConfirm := fs.Bool("operator-confirm", false,
@@ -394,8 +398,15 @@ func taskFinish(w io.Writer, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if refArg == "" && fs.NArg() == 1 {
-		refArg = fs.Arg(0)
+	rest := fs.Args()
+	if refArg == "" && len(rest) > 0 {
+		refArg, rest = rest[0], rest[1:]
+	}
+	// The flag package stops at the first argument that is no flag, so what
+	// follows one too many is unread: a --piece among it would be lost and
+	// the whole task finished.
+	if len(rest) > 0 {
+		return fmt.Errorf("task finish: %q is one argument too many, and nothing after it was read; give one task, before or after all the flags", rest[0])
 	}
 	if refArg == "" {
 		return fmt.Errorf("usage: gh codecrew task finish <ref> [--piece <pr>] [--operator-confirm] [--bypass] [--wait [--timeout <duration>]] [--dry-run]")

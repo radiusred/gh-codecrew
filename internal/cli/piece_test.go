@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/radiusred/gh-codecrew/internal/config"
 	"github.com/radiusred/gh-codecrew/internal/tracker"
 )
 
@@ -242,25 +243,25 @@ func TestCloseGathersThePartialPullRequestsRecords(t *testing.T) {
 		11: {Merged: true, Body: "Part of #70"},
 	}, nil}
 	m := &tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 1}, Tasks: []tracker.IssueRef{task}}
-	records, summaries, err := gatherRecords(&ctx{t: f}, m)
+	records, summaries, notes, err := gatherRecords(&ctx{t: f}, m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(records) != 1 || records[0].Source != "o/r#9" {
 		t.Errorf("records = %+v, want the partial pull request's decision alone", records)
 	}
-	if len(summaries) != 4 || summaries[0] != "o/r#7: o/r#9" {
-		t.Fatalf("summaries = %q", summaries)
+	if len(summaries) != 1 || summaries[0] != "o/r#7: o/r#9" || len(notes) != 3 {
+		t.Fatalf("summaries = %q, notes = %q", summaries, notes)
 	}
 	for i, want := range []string{"#10 as a merged partial pull request, and it has not merged", "#11 as a merged partial pull request, and it has no line", "#12 as a merged partial pull request, and it is no pull request"} {
-		if !strings.HasPrefix(summaries[i+1], "note: ") || !strings.Contains(summaries[i+1], want) {
-			t.Errorf("note %d = %q, want %q", i, summaries[i+1], want)
+		if !strings.HasPrefix(notes[i], "note: ") || !strings.Contains(notes[i], want) {
+			t.Errorf("note %d = %q, want %q", i, notes[i], want)
 		}
 	}
 
 	// A read that failed is not a bad comment: the records may be real.
 	f.err = errors.New("HTTP 502")
-	if _, _, err := gatherRecords(&ctx{t: f}, m); err == nil {
+	if _, _, _, err := gatherRecords(&ctx{t: f}, m); err == nil {
 		t.Error("a failed read passed for a bad record")
 	}
 }
@@ -270,6 +271,63 @@ func TestPieceMustNotBeEmpty(t *testing.T) {
 	for _, args := range [][]string{{"7", "--piece", ""}, {"7", "--piece="}, {"--piece", " ", "7"}} {
 		if err := taskFinish(io.Discard, args); err == nil || !strings.Contains(err.Error(), "--piece is empty") {
 			t.Errorf("%q: err = %v", args, err)
+		}
+	}
+}
+
+// An argument too many ends the flags, so a --piece after it is unread. With
+// a pull request that closes the task there to merge, nothing may be.
+func TestFinishRefusesLeftoverArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"7", "34", "--piece", "9"},
+		{"7", "--dry-run", "34", "--piece", "9"},
+		{"--operator-confirm", "7", "--piece", "9"},
+		{"7", "--", "--piece", "9"},
+	} {
+		f := cleanFinish()
+		var out bytes.Buffer
+		err := finishArgs(&out, args, func() (*ctx, error) { return finishCtx(f, crewRoles), nil })
+		if err == nil || !strings.Contains(err.Error(), "one argument too many") || out.Len() != 0 || len(f.writes) != 0 {
+			t.Errorf("%q: err = %v, wrote %v, printed %q", args, err, f.writes, out.String())
+		}
+	}
+	// The same project, with the task on either side of the flags.
+	for _, args := range [][]string{{"7", "--dry-run"}, {"--dry-run", "7"}} {
+		var out bytes.Buffer
+		err := finishArgs(&out, args, func() (*ctx, error) { return finishCtx(cleanFinish(), crewRoles), nil })
+		if err != nil || !strings.Contains(out.String(), "would merge PR #9") {
+			t.Errorf("%q: err = %v, printed %q", args, err, out.String())
+		}
+	}
+}
+
+// A record left out is said on every path of the close: live and dry, with
+// the milestone document missing and with it merged.
+func TestCloseSaysWhichPartialRecordsItLeftOut(t *testing.T) {
+	for _, hasDoc := range []bool{false, true} {
+		for _, dryRun := range []bool{false, true} {
+			f := piecesFake{closeFake: &closeFake{
+				milestone: tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 5}, Title: "M2: Two", Tasks: []tracker.IssueRef{{Repo: "o/r", Number: 6}}},
+				tasks:     map[int]tracker.Task{6: {Closed: true}},
+				body:      "## Goal\nx\n\n## Requirements\n- **M2-R1** — a thing\n",
+				comments: map[int][]tracker.Comment{
+					5: {{Author: "davison", Body: "**M2-R1 — satisfied.** ran it"}},
+					6: {{Body: tracker.PieceRecord(tracker.IssueRef{Repo: "o/r", Number: 12}, "", "x")}},
+				},
+				hasDoc: hasDoc,
+			}}
+			cfg := &config.Config{Codecrew: "1.0", Hub: "self", Roles: crewRoles}
+			var out bytes.Buffer
+			p, _, err := planClose(&ctx{cfg: cfg, roles: cfg, current: "o/r", hub: "o/r", t: f}, 2, dryRun, &out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dryRun {
+				p.print(&out)
+			}
+			if n := strings.Count(out.String(), "records #12 as a merged partial pull request, and it is no pull request"); n != 1 {
+				t.Errorf("document %v, dry run %v: said %d times:\n%s", hasDoc, dryRun, n, out.String())
+			}
 		}
 	}
 }
