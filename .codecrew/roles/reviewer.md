@@ -25,13 +25,6 @@ an agent-gated merge into a self-approval.
    gh pr view <n> --json reviews --jq '.reviews[] | .author.login + " " + .state'
    ```
 
-   In pure solo findings land as a comment, so read the first line of each
-   comment instead:
-
-   ```
-   gh pr view <n> --json comments --jq '.comments[].body | split("\n")[0]'
-   ```
-
    If your seat has reviewed this PR before, this is a later round, whether
    or not you remember the earlier ones. Read the whole discussion now —
    your seat's reviews, and everything said since — then "Rounds" below:
@@ -44,6 +37,10 @@ an agent-gated merge into a self-approval.
    The second prints the inline threads. An answer to a finding may be in
    either with nothing pushed, and the operator's request to review the
    whole PR again is a comment.
+
+   In pure solo this check cannot tell you: findings land as a comment there,
+   under the same login as the author's own. Read the diff first, then the
+   discussion, which shows whether an earlier round's findings are on it.
 2. The PR diff — before the PR description, so the code speaks first. In a
    first round, read the discussion after it, with the same two commands.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
