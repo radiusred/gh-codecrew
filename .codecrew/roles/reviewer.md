@@ -76,10 +76,18 @@ an agent-gated merge into a self-approval.
    are on it, and make the same check against that comment: its first line
    names the verdict and the commit ("Transact"). One that names no commit
    counts as made on an earlier head.
-2. The PR diff — before the PR description, so the code speaks first. Note
-   the head commit you are about to read, `gh pr view <n> --json headRefOid
-   --jq .headRefOid`; your verdict is on that one. In a first round, read the
-   discussion after it, with the same commands.
+2. The PR diff — before the PR description, so the code speaks first. Fetch
+   the head once, and read the diff and give the verdict from that one
+   commit; `gh pr diff` shows whatever the head is when you run it:
+
+   ```
+   git fetch origin <base> && git fetch origin pull/<n>/head
+   git rev-parse FETCH_HEAD                  # the commit you read
+   git diff origin/<base>...<that commit>
+   ```
+
+   In a first round, read the discussion after it, with the same commands as
+   above.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
    — or, for the milestone record, the milestone issue (below).
 4. The milestone issue for the requirement definitions the task claims.
