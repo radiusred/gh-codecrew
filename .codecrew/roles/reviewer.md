@@ -25,9 +25,13 @@ an agent-gated merge into a self-approval.
    gh pr view <n> --json reviews --jq '.reviews[] | .author.login + " " + .state'
    ```
 
-   If your seat has reviewed this PR before, this is a later round, whether
-   or not you remember the earlier ones. Read the whole discussion now —
-   your seat's reviews, and everything said since — then "Rounds" below:
+   A round is a review that gave a verdict: your seat's `APPROVED` or
+   `CHANGES_REQUESTED`, or its `DISMISSED`, which was one of the two. If the
+   list has one, this is a later round, whether or not you remember the
+   earlier ones. If it has none, this is the first: a `COMMENTED` review is
+   no round, your seat's own included, and nor is anyone else's review. In a
+   later round, read the whole discussion now — your seat's reviews, and
+   everything said since — then "Rounds" below:
 
    ```
    gh pr view <n> --json reviews,comments
@@ -96,8 +100,9 @@ it says what goes wrong if the PR merges as it is.
 
 - an earlier blocking finding that is still open — neither fixed nor
   answered with a reason you accept;
-- a defect in what was pushed since the head your seat last reviewed. What
-  a rebase brings in from the base branch is not the PR's;
+- a defect in what was pushed since the head of your seat's last verdict, a
+  dismissed one included; a comment-only review does not move that point.
+  What a rebase brings in from the base branch is not the PR's;
 - a refusal this contract makes mandatory, whichever round first sees it:
   the housekeeping test or the milestone record's (below), a closing
   reference beyond the task, an unresolved `cc:needs-decision`;
