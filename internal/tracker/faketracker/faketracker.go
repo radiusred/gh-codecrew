@@ -80,6 +80,7 @@ type Venue struct {
 	MergeCommitFn           func(string, int) (string, error)
 	CloseIssueFn            func(tracker.IssueRef, string) error
 	CommentsFn              func(tracker.IssueRef) ([]tracker.Comment, error)
+	DiscussionFn            func(tracker.IssueRef) ([]tracker.Comment, error)
 	HasMilestoneDocFn       func(string, int) (bool, error)
 	FileContentFn           func(string, string) ([]byte, error)
 	WorkflowsFn             func(string) ([]tracker.Workflow, error)
@@ -377,6 +378,14 @@ func (v *Venue) Comments(ref tracker.IssueRef) ([]tracker.Comment, error) {
 	v.record("Comments", ref)
 	if v.CommentsFn != nil {
 		return v.CommentsFn(ref)
+	}
+	return nil, nil
+}
+
+func (v *Venue) Discussion(pr tracker.IssueRef) ([]tracker.Comment, error) {
+	v.record("Discussion", pr)
+	if v.DiscussionFn != nil {
+		return v.DiscussionFn(pr)
 	}
 	return nil, nil
 }

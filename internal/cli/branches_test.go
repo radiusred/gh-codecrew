@@ -203,10 +203,10 @@ func TestDeleteHeadIsANoteOnFailure(t *testing.T) {
 		t.Errorf("success: %q, deleted %v", out.String(), ft.deleted)
 	}
 	out.Reset()
-	deleteHead(&out, ft, tracker.PR{Repo: "o/r", HeadRef: "task/7-fork", CrossRepo: true}) // a fork's branch: silent
+	deleteHead(&out, ft, tracker.PR{Repo: "o/r", HeadRef: "task/7-fork", CrossRepo: true}) // a fork's branch: left, and said to be
 	deleteHead(&out, ft, tracker.PR{Repo: "o/r"})                                          // no head known: silent
-	if out.String() != "" || len(ft.deleted) != 1 {
-		t.Errorf("fork/empty head produced output or deletion: %q %v", out.String(), ft.deleted)
+	if out.String() != "left branch task/7-fork: it is in a fork\n" || len(ft.deleted) != 1 {
+		t.Errorf("fork/empty head: %q %v", out.String(), ft.deleted)
 	}
 }
 

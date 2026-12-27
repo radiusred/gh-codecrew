@@ -49,7 +49,8 @@ var (
 // longer what would merge. So does a failed check, at the read that shows it,
 // even if a rerun would turn it green by the next one.
 //
-// A person's comment posted on the pull request meanwhile refuses too. The
+// What a person writes on the pull request meanwhile, in a comment, a review
+// or an inline thread, refuses too. The
 // caller reads the comments right before finishing, because no gate reads an
 // operator's request for a new review (SPEC §7, "Reopening a PR"), and the
 // wait puts up to an hour between that reading and the merge.
@@ -304,16 +305,11 @@ func (wd *waited) explain(pr tracker.PR, err error) error {
 	return err
 }
 
-// lastLook reads once more, just before the merge request, everything that
-// can have changed since the gates read it and that GitHub will not hold the
-// request to: it is pinned to the head and to nothing else. pr is what the
-// gates read, and path what the verb's comments say the merge rests on. The
-// comments are read last, because a person's is the one thing here no other
-// read shows. A read that fails is not tried again: nothing is merged.
-//
-// What changes after its read, in the moment before GitHub merges, is missed.
+// lastLook is stillPasses within the wait's limit, and then what people have
+// written on the pull request, read last because no other read shows it. A
+// read that fails is not tried again: nothing is merged.
 func (wd *waited) lastLook(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
-	_, err := within(wd.limit, func() (struct{}, error) { return struct{}{}, wd.unchanged(c, ref, pr, o, path) })
+	_, err := within(wd.limit, func() (struct{}, error) { return struct{}{}, stillPasses(c, ref, pr, o, path) })
 	if err == nil {
 		var said *tracker.Comment
 		if said, err = wd.comments.read(c.t, wd.limit); said != nil {
@@ -323,16 +319,23 @@ func (wd *waited) lastLook(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finish
 	return wd.explain(pr, err)
 }
 
-func (wd *waited) unchanged(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
+// stillPasses reads once more, just before the merge request, everything that
+// can have changed since the gates read it and that GitHub will not hold the
+// request to: it is pinned to the head and to nothing else. Every finish asks
+// it, waited or not. pr is what the gates read, and path what the verb's
+// comments say the merge rests on.
+//
+// What changes after its read, in the moment before GitHub merges, is missed.
+func stillPasses(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
 	task, err := c.t.Task(ref)
 	if err != nil {
 		return err
 	}
 	if task.Closed {
-		return refuse("CLOSED", "%s was closed during the wait", ref)
+		return refuse("CLOSED", "%s was closed since the gates were read", ref)
 	}
 	if tracker.HasLabel(task, tracker.LabelNeedsDecision) {
-		return refuse("GATED", "%s carries %s — a human gate was raised during the wait", ref, tracker.LabelNeedsDecision)
+		return refuse("GATED", "%s carries %s — a human gate was raised since the gates were read", ref, tracker.LabelNeedsDecision)
 	}
 	current, err := recheckBase(c.t, pr)
 	if err != nil {
@@ -363,46 +366,45 @@ func (wd *waited) unchanged(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finis
 		return review.stale
 	case path.approved && !review.approved:
 		// The confirmation would stand in for it, and none was posted.
-		return refuse("NO_NONDOER_APPROVAL", "PR #%d's approval was withdrawn during the wait — run the verb again, so that the operator's confirmation is recorded in its place", pr.Number)
+		return refuse("NO_NONDOER_APPROVAL", "PR #%d's approval was withdrawn since the gates were read — run the verb again, so that the operator's confirmation is recorded in its place", pr.Number)
 	}
 	_, err = mergeGate(current.ReviewDecision, path.admin)
 	return err
 }
 
 func headMoved(watched, pr tracker.PR) error {
-	return refuse("HEAD_MOVED", "the wait was for PR #%d at %s, and what would merge is now PR #%d at %s — have the new head reviewed, then run the verb again", watched.Number, shortSHA(watched.HeadSHA), pr.Number, shortSHA(pr.HeadSHA))
+	return refuse("HEAD_MOVED", "the gates passed PR #%d at %s, and what would merge is now PR #%d at %s — have the new head reviewed, then run the verb again", watched.Number, shortSHA(watched.HeadSHA), pr.Number, shortSHA(pr.HeadSHA))
 }
 
 func commentedOn(watched tracker.PR, said *tracker.Comment) error {
-	return refuse("PR_COMMENTED", "@%s commented on PR #%d since the verb was called, or in the same second: %s — read it, and run the verb again if it does not ask for another review", said.Author, watched.Number, said.URL)
+	return refuse("PR_COMMENTED", "@%s wrote on PR #%d, or edited a comment there, since the verb was called or in the same second: %s — read it, and run the verb again if it does not ask for another review", said.Author, watched.Number, said.URL)
 }
 
-// commentWatch finds the comments people post on a pull request once the
-// verb is running.
+// commentWatch finds what people write on a pull request once the verb is
+// running: tracker.Discussion lists where.
 type commentWatch struct {
 	pr    tracker.IssueRef
-	since time.Time // when the verb was called
-	known []string  // the URLs the first read returned
-	begun bool
+	since time.Time         // when the verb was called
+	known map[string]string // what the first read returned: each text by its URL; nil before it
 	own   []tracker.Comment // what the verb itself posted, or is about to
 }
 
 // read returns the first new comment by a person, nil when there is none. A
-// comment is new when the first read did not have it, or when it was posted
+// comment is new when the first read did not have it or had another text, or when it was posted
 // after the verb was called: the second catches one that lands while the
 // first read is on its way, and is the only one to depend on this machine's
 // clock. GitHub gives whole seconds, so one from just before the call, in the
 // same second, is new too. Apps report on checks as they finish, and only a person reopens a
 // review, so an App's comment is not one.
 func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comment, error) {
-	all, err := within(limit, func() ([]tracker.Comment, error) { return t.Comments(cw.pr) })
+	all, err := within(limit, func() ([]tracker.Comment, error) { return t.Discussion(cw.pr) })
 	if err != nil {
 		return nil, err
 	}
-	if !cw.begun {
-		cw.begun = true
+	if cw.known == nil {
+		cw.known = map[string]string{}
 		for _, c := range all {
-			cw.known = append(cw.known, c.URL)
+			cw.known[c.URL] = c.Body
 		}
 	}
 	since := cw.since.Truncate(time.Second) // GitHub's own precision
@@ -410,7 +412,7 @@ func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comm
 		if strings.HasSuffix(c.Author, "[bot]") || cw.isOwn(c) {
 			continue
 		}
-		if !slices.Contains(cw.known, c.URL) || !c.Created.Before(since) {
+		if text, ok := cw.known[c.URL]; !ok || text != c.Body || !c.Created.Before(since) {
 			return &all[i], nil
 		}
 	}

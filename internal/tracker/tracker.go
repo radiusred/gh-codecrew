@@ -349,6 +349,13 @@ type Tracker interface {
 	CloseIssue(ref IssueRef, comment string) error
 	// Comments lists issue (or PR) comments.
 	Comments(ref IssueRef) ([]Comment, error)
+	// Discussion lists everything written on a pull request that can ask
+	// for something, wherever GitHub keeps it: the conversation's comments,
+	// the submitted reviews, and the inline comments with the replies in
+	// their threads. A review that approves, or was dismissed, and says
+	// nothing is left out. A comment-only review or a changes request is in
+	// it without text too.
+	Discussion(pr IssueRef) ([]Comment, error)
 	// HasMilestoneDoc reports whether docs/milestones/<n>-*.md exists on the
 	// default branch of repo.
 	HasMilestoneDoc(repo string, n int) (bool, error)
@@ -1011,6 +1018,7 @@ func UnresolvedGates(comments []Comment) []Comment {
 const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/)(\d+)\b`
 
 var (
+	htmlComment  = regexp.MustCompile(`(?s)<!--.*?(?:-->|\z)`)
 	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
 	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+` + issueRefText)
 )
@@ -1040,15 +1048,17 @@ func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {
 // asks for the task to be closed. It is what the author wrote, not what
 // GitHub will do: ClosingReferences answers that.
 func SaysItCloses(body string, task IssueRef) bool {
-	return namesRef(closingWords, StripCode(NormalizeLineEndings(body)), task)
+	return namesRef(closingWords, stripCode(NormalizeLineEndings(body), codeMark), task)
 }
 
 // PartOf reports whether the pull request, in the task's own repo, says it
 // is part of task: a line of its body opening `Part of #<n>`. A mention of
 // the task anywhere else is prose — `Unlike #12` belongs to nothing — and so
-// is a ref inside code, by the rule every other reader here keeps.
+// is a ref inside code, by the rule every other reader here keeps, or in an
+// HTML comment, which nobody reading the pull request sees.
 func (t PRText) PartOf(task IssueRef) bool {
-	return namesRef(partOfLine, StripCode(NormalizeLineEndings(t.Body)), task)
+	body := stripCode(NormalizeLineEndings(t.Body), codeMark)
+	return namesRef(partOfLine, htmlComment.ReplaceAllString(body, codeMark), task)
 }
 
 // Closes lists the issues the text of a pull request in repo would close on
@@ -1056,7 +1066,7 @@ func (t PRText) PartOf(task IssueRef) bool {
 // where GitHub acts on it once the commit is on the default branch and its
 // list of the pull request's closing references does not show it.
 func (t PRText) Closes(repo string) []IssueRef {
-	refs := refsAfter(closingWords, StripCode(NormalizeLineEndings(t.Body)), repo)
+	refs := refsAfter(closingWords, stripCode(NormalizeLineEndings(t.Body), codeMark), repo)
 	for _, message := range t.Commits {
 		refs = append(refs, refsAfter(closingWords, message, repo)...)
 	}

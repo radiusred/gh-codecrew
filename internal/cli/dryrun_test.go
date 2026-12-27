@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +25,9 @@ type finishFake struct {
 	comments      []tracker.Comment
 	prComments    []tracker.Comment // the pull request's own
 	prCommentsErr error
-	onComment     func() // called as each comment the verb posts returns
-	onComments    func() // called before each read of the PR's comments answers
+	reviews       []tracker.Comment // what is written there outside the conversation
+	onComment     func()            // called as each comment the verb posts returns
+	onComments    func()            // called before each read of the PR's comments answers
 	viewer        string
 	team          []string // the members of any team asked for
 	prs           []int
@@ -102,6 +104,10 @@ func (f *finishFake) Comments(ref tracker.IssueRef) ([]tracker.Comment, error) {
 		return f.prComments, f.prCommentsErr
 	}
 	return f.comments, nil
+}
+func (f *finishFake) Discussion(pr tracker.IssueRef) ([]tracker.Comment, error) {
+	said, err := f.Comments(pr)
+	return append(slices.Clone(said), f.reviews...), err
 }
 func (f *finishFake) Viewer() (string, error)                          { return f.viewer, nil }
 func (f *finishFake) ClosingPRs(tracker.IssueRef, bool) ([]int, error) { return f.prs, nil }

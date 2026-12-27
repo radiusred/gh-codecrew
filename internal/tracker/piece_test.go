@@ -13,20 +13,28 @@ import (
 func TestPRTextPartOf(t *testing.T) {
 	task := IssueRef{Repo: "o/r", Number: 12}
 	for body, want := range map[string]bool{
-		"Part of #12":                              true,
-		"Intro.\r\n\r\nPart of #12.\r\n":           true,
-		"- part of: o/r#12":                        true,
-		"**Part of #12**, the first half":          true,
-		"Part of https://github.com/o/r/issues/12": true,
-		"Part of #11\nPart of #12":                 true,
-		"Part of #123":                             false,
-		"Part of other/repo#12":                    false,
-		"Part of https://github.com/x/y/issues/12": false,
-		"This is part of #12":                      false,
-		"See #12":                                  false,
-		"`Part of #12`":                            false,
-		"```\nPart of #12\n```":                    false,
-		"":                                         false,
+		"Part of #12":                                  true,
+		"Intro.\r\n\r\nPart of #12.\r\n":               true,
+		"- part of: o/r#12":                            true,
+		"**Part of #12**, the first half":              true,
+		"Part of https://github.com/o/r/issues/12":     true,
+		"Part of #11\nPart of #12":                     true,
+		"Part of #123":                                 false,
+		"Part of other/repo#12":                        false,
+		"Part of https://github.com/x/y/issues/12":     false,
+		"This is part of #12":                          false,
+		"See #12":                                      false,
+		"`Part of #12`":                                false,
+		"```\nPart of #12\n```":                        false,
+		"`Example only` Part of #12":                   false,
+		"``a ` b`` Part of #12":                        false,
+		"Part of `x` #12":                              false,
+		"Part of #12 `now`":                            true,
+		"<!-- Part of #12 -->":                         false,
+		"<!--\nPart of #12\n-->":                       false,
+		"<!--\nPart of #12":                            false,
+		"<!-- say what it is part of -->\nPart of #12": true,
+		"": false,
 	} {
 		if got := (PRText{Body: body}).PartOf(task); got != want {
 			t.Errorf("PartOf(%q) = %v, want %v", body, got, want)
@@ -48,6 +56,7 @@ func TestPRTextCloses(t *testing.T) {
 		"fix: the parser (#12)":                false,
 		"closes #123":                          false,
 		"closes other/repo#12":                 false,
+		"closes, as #12 does":                  false,
 		"encloses #12":                         false,
 		"Part of #12":                          false,
 	} {
@@ -114,6 +123,71 @@ func TestPRTextSaysWhenCommitsAreMissing(t *testing.T) {
 		text, err := GitHub{}.PRText("o/r", 9)
 		if err != nil || text.Truncated != tc.want {
 			t.Errorf("%d of %d: truncated %v, err %v", tc.listed, tc.count, text.Truncated, err)
+		}
+	}
+}
+
+// GitHub does not close what a code span parts from its keyword.
+func TestAClosingWordReachesNoRefPastCode(t *testing.T) {
+	task := IssueRef{Repo: "o/r", Number: 12}
+	if SaysItCloses("Closes `x` #12", task) || (PRText{Body: "Closes `x` #12"}).Closes("o/r") != nil {
+		t.Error("a ref past a code span was read as closed")
+	}
+}
+
+// Every place a person writes on a pull request, and what is left out of it.
+func TestDiscussionReadsEveryPlaceAPersonWrites(t *testing.T) {
+	orig := gh.Command
+	t.Cleanup(func() { gh.Command = orig })
+	user := `"user":{"login":"davison"}`
+	review := func(n int, state, body string) string {
+		return fmt.Sprintf(`{"state":%q,"body":%q,"html_url":"review-%d","submitted_at":"2026-01-0%dT00:00:00Z",%s}`, state, body, n, n, user)
+	}
+	answers := map[string]string{
+		"api --paginate repos/o/r/issues/9/comments?per_page=100": `[{"body":"said","html_url":"conversation","created_at":"2026-01-01T00:00:00Z",` + user + `}]`,
+		"api --paginate repos/o/r/pulls/9/reviews?per_page=100": "[" + strings.Join([]string{
+			review(1, "COMMENTED", "reopen this\r\nplease"),
+			review(2, "COMMENTED", ""),
+			review(3, "CHANGES_REQUESTED", "no"),
+			review(4, "CHANGES_REQUESTED", ""),
+			review(5, "APPROVED", "yes, but"),
+			review(6, "APPROVED", ""),
+			review(7, "DISMISSED", "it said this"),
+			review(8, "DISMISSED", " "),
+			`{"state":"PENDING","body":"a draft","html_url":"review-9",` + user + `}`,
+		}, ",") + "]",
+		"api --paginate repos/o/r/pulls/9/comments?per_page=100": `[{"body":"here","html_url":"inline","created_at":"2026-01-01T00:00:00Z",` + user + `},{"body":"and here","html_url":"reply","created_at":"2026-01-01T00:00:00Z","in_reply_to_id":1,` + user + `}]`,
+	}
+	fail := ""
+	gh.Command = func(_ string, args ...string) *exec.Cmd {
+		line := strings.Join(args, " ")
+		if answers[line] == "" || line == fail {
+			return exec.Command("false")
+		}
+		return exec.Command("printf", "%s", answers[line])
+	}
+	pr := IssueRef{Repo: "o/r", Number: 9}
+	said, err := GitHub{}.Discussion(pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var urls []string
+	for _, c := range said {
+		urls = append(urls, c.URL)
+		if c.Author != "davison" || c.Created.IsZero() {
+			t.Errorf("%s: %+v", c.URL, c)
+		}
+	}
+	if want := []string{"conversation", "review-1", "review-2", "review-3", "review-4", "review-5", "review-7", "inline", "reply"}; !slices.Equal(urls, want) {
+		t.Fatalf("read %q, want %q", urls, want)
+	}
+	if said[1].Body != "reopen this\nplease" || said[1].Created.Day() != 1 || said[3].Created.Day() != 3 {
+		t.Errorf("reviews = %+v", said[1:4])
+	}
+	// One place that cannot be read is not silence there.
+	for fail = range answers {
+		if _, err := (GitHub{}).Discussion(pr); err == nil {
+			t.Errorf("%s failed, and the discussion passed for whole", fail)
 		}
 	}
 }

@@ -628,6 +628,42 @@ func (GitHub) Comments(ref IssueRef) ([]Comment, error) {
 	return comments, nil
 }
 
+func (g GitHub) Discussion(pr IssueRef) ([]Comment, error) {
+	said, err := g.Comments(pr)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		Body      string    `json:"body"`
+		State     string    `json:"state"`
+		URL       string    `json:"html_url"`
+		Created   time.Time `json:"created_at"`
+		Submitted time.Time `json:"submitted_at"`
+		User      struct {
+			Login string `json:"login"`
+		} `json:"user"`
+	}
+	var reviews, inline []entry
+	path := fmt.Sprintf("repos/%s/pulls/%d/", pr.Repo, pr.Number)
+	if err := gh.JSON(&reviews, "api", "--paginate", path+"reviews?per_page=100"); err != nil {
+		return nil, err
+	}
+	if err := gh.JSON(&inline, "api", "--paginate", path+"comments?per_page=100"); err != nil {
+		return nil, err
+	}
+	for _, r := range reviews {
+		silent := strings.TrimSpace(r.Body) == "" && (r.State == "APPROVED" || r.State == "DISMISSED")
+		if r.State == "PENDING" || silent {
+			continue
+		}
+		said = append(said, Comment{Author: r.User.Login, Body: NormalizeLineEndings(r.Body), URL: r.URL, Created: r.Submitted})
+	}
+	for _, c := range inline {
+		said = append(said, Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created})
+	}
+	return said, nil
+}
+
 func (GitHub) HasMilestoneDoc(repo string, n int) (bool, error) {
 	var entries []struct {
 		Name string `json:"name"`

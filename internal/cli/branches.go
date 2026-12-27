@@ -35,10 +35,13 @@ func branchAction(pr tracker.PR, hasPR bool, ahead int, tip string) (del bool, r
 
 // deleteHead removes a merged PR's head branch — the counterpart of task
 // start creating it. The merge has already happened and been reported, so
-// a failure here is a note, never an error. A fork's head is not ours to
-// delete.
+// a failure here is a note, never an error.
 func deleteHead(w io.Writer, t tracker.Tracker, pr tracker.PR) {
-	if pr.HeadRef == "" || pr.CrossRepo {
+	if pr.HeadRef == "" {
+		return
+	}
+	if keptHead(pr) {
+		fmt.Fprintf(w, "left branch %s: it is in a fork\n", pr.HeadRef)
 		return
 	}
 	if err := t.DeleteBranch(pr.Repo, pr.HeadRef); err != nil {
@@ -47,6 +50,10 @@ func deleteHead(w io.Writer, t tracker.Tracker, pr tracker.PR) {
 	}
 	fmt.Fprintf(w, "deleted branch %s\n", pr.HeadRef)
 }
+
+// keptHead reports whether the head outlives the merge: a fork's branch is
+// not ours to delete. The dry run and the live one both ask it.
+func keptHead(pr tracker.PR) bool { return pr.HeadRef != "" && pr.CrossRepo }
 
 // prByHead indexes a task's PRs by head branch. When several PRs share a
 // head, the one that forbids deletion wins: open over merged over closed —

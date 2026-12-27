@@ -771,11 +771,14 @@ the solo tier allows it, answers for the current head and needs no approval
 on it; `--bypass` waives neither the base nor the head. GitHub reads no
 closing keyword on a pull request into another branch, so when it reports
 none that closes the task the verb looks for an open one whose body says it
-does, to refuse it for its base rather than report none. The base is read
-again just before the merge, because GitHub's merge request can name the head
-it expects and not the base. It must still be the default branch and the
-branch the gates read; one changed between that read and GitHub's merge is
-not caught. The merge is a request GitHub decides: the verb asks GitHub's
+does, to refuse it for its base rather than report none. Directly before the
+merge request, and before a comment of its own, the verb reads again what
+GitHub does not hold the request to: the task's state and label, and the pull
+request's state, head, base, checks, approvals and review decision. A change
+that a gate refuses stops the merge there. The base must still be the default
+branch and the branch the gates read. GitHub can pin a merge to the head commit
+and to nothing else, so a change in the moment between that last read and the
+merge is not caught. The merge is a request GitHub decides: the verb asks GitHub's
 merge endpoint (`PUT /repos/{owner}/{repo}/pulls/{n}/merge`, rebase, pinned
 to the head commit the gates read), so a ruleset bypass the caller holds is
 honoured, and anything GitHub refuses — a rule the caller cannot bypass, a
@@ -821,8 +824,9 @@ the task's own repo, have a line in its body that starts `Part of #<n>`
 naming the task, and close no issue, the task or another — by a closing
 keyword in its body or in a commit message, which a rebase merge carries to
 the default branch, or by a link made on GitHub. GitHub lists no more than 250
-of a pull request's commits, so one with that many refuses. Both are asked again just before the merge, with or
-without `--wait`. Every other gate is the same. After the merge the verb
+of a pull request's commits, so one with that many refuses. All of this is
+asked again just before the merge. Code, and text in an HTML comment, does not
+link it. Every other gate is the same. After the merge the verb
 comments on the task, `**Partial PR merged:** <pull request> as <commit>, by
 @<login> …`, reads the task back once, and prints that it stays open, or a
 `note:` if it closed. It closes no adopted capture. It then deletes the head
@@ -834,31 +838,27 @@ them. Another is an error, since no option after it is read.
 With `--wait`, checks that are still running are waited for instead of
 refused. Every other gate is asked first, those after the checks included, so
 a missing approval refuses at once and not after the wait. The verb then
-reads the pull request and its comments every 30 seconds, and prints one line
+reads the pull request and what is written on it every 30 seconds, and prints one line
 when it starts and one when the checks finish. It stops waiting and refuses as
 soon as a read shows a failed check, whatever is still running beside it; when
 the head changes; when the approval, the review decision, the base or the
 state of the pull request changes in a way a gate refuses; and when a person
-has commented on the pull request since the verb was called, to the second
-([`PR_COMMENTED`](SPEC.md#10-the-cli), with the comment's link), because the
-comment may ask for another review and no gate reads that. An App's comment
-does not count. When every check is green, and still is 30 seconds later, the
-verb reads every gate and the comments again, the members of a team that holds
+has written on the pull request since the verb was called, to the second
+([`PR_COMMENTED`](SPEC.md#10-the-cli), with a link to it), because that may ask
+for another review and no gate reads it. It counts wherever it is written: a
+comment in the conversation, a submitted review, an inline comment or a reply
+in its thread, or an edit to one of these. Of the reviews only an approval
+without text does not count. Neither does what an App writes, nor a change to
+the pull request's title or description. When every check is green, and still is 30 seconds later, the
+verb reads every gate and what is written again, the members of a team that holds
 a role included, and merges, pinned to the head it watched. The 30 seconds are
 for a job that needs another, which is registered only once that one ends; a
 job registered later than that is not waited for, so make the last one a
 required check where that matters. The routing table is the one read at the
 start.
 
-Directly before the merge request, after any confirmation or bypass comment of
-its own, the verb reads once more what GitHub does not hold the request to: the
-task's state and label, and the pull request's state, base, checks, approvals,
-review decision and comments. A change that a gate refuses, or a person's
-comment other than the ones the verb posted, stops the merge there. It makes
-the same check before posting a comment of its own; one already posted stays if
-the second check refuses. GitHub can pin a merge to the head commit and to
-nothing else, so a change in the moment between that last read and the merge is
-not caught.
+The last read before the merge covers what is written on the pull request too,
+other than the comments the verb posted itself.
 
 `--timeout` covers all of this, up to sending the merge request. A read gets
 what is left of it, no comment is posted after it, and what is not merged when
@@ -889,7 +889,8 @@ issue, its labels and comments; the pull requests that close it or, where
 none does, the repository's open ones; their checks, reviews and the commit each was made on, review decision, base
 branch and merge state; the repository's default branch; the closing
 references GitHub parsed from the pull request body; with `--piece`, that
-body and the pull request's commit messages; the rules in force on
+body and the pull request's commit messages; with `--wait`, the pull request's
+comments, reviews and inline comments; the rules in force on
 the base branch (`GET /repos/{owner}/{repo}/rules/branches/{branch}`) and
 the check runs and commit statuses on the pull request's head; after the
 merge, the merge commit, and the task and each capture it closed, read back
@@ -899,7 +900,7 @@ up to four times two seconds apart; the local clone's branches and remotes.
 applies, the rebase merge through GitHub's merge endpoint — GitHub closes the
 task on the pull request's closing keyword; the verb writes no close on it —
 a comment on each adopted capture and that capture closed, and the head
-branch deleted. With `--piece`, one comment on the task and no capture
+branch deleted, unless it is in a fork. With `--piece`, one comment on the task and no capture
 touched. On disk, and only in a
 clone of the task's own repo: a fetch with prune, a switch to the default
 branch, a fast-forward of it, and the deletion of the local task branch —
@@ -947,8 +948,8 @@ repository needs a workflow on `pull_request` before its first task:
 in a `note:` while the repository has none.
 [`CHECKS_PENDING`](SPEC.md#10-the-cli) — its checks are still
 running, or were when `--wait` ran out of time.
-[`HEAD_MOVED`](SPEC.md#10-the-cli) — the head changed during `--wait`.
-[`PR_COMMENTED`](SPEC.md#10-the-cli) — a person commented on the pull request
+[`HEAD_MOVED`](SPEC.md#10-the-cli) — the head changed after the gates read it.
+[`PR_COMMENTED`](SPEC.md#10-the-cli) — a person wrote on the pull request
 during `--wait`. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
 [`NO_HOLDER_REVIEW`](SPEC.md#10-the-cli) — the reviewer seat's holder has not
 approved. [`NO_NONDOER_APPROVAL`](SPEC.md#10-the-cli) — the reviewer seat is

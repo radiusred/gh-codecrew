@@ -57,8 +57,11 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   rewritten by a rebase needs its approval again.
 - It did not read the pull request's base either, so one into another branch
   passed every gate. It now refuses `WRONG_BASE` unless the base is the
-  repository's default branch, and reads the base again just before the
-  merge, when it must still be the one the gates read.
+  repository's default branch.
+- Just before the merge it reads again what GitHub does not hold the merge
+  request to: the task's state and label, and the pull request's state, head,
+  base, checks, approvals and review decision. The base must still be the one
+  the gates read (#479).
 - `--dry-run` shows both as gates of their own. SPEC §8 and §10 carry the
   rules and the two codes. (#465)
 
@@ -69,10 +72,10 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   that are still running and merges when they pass, for up to `--timeout`
   (50 minutes by default). It asks every other gate before it starts, stops
   as soon as one check fails, refuses the new code `HEAD_MOVED` when the head
-  changes, refuses `PR_COMMENTED` when a person comments on the pull request
-  meanwhile, and reads every gate again before the merge. It never rebases or
+  changes, refuses `PR_COMMENTED` when a person writes on the pull request
+  meanwhile, in a comment, a review or an inline thread (#479), and reads every gate again before the merge. It never rebases or
   pushes (#453).
-- Without `--wait` nothing changes. `--wait --dry-run` waits for nothing and
+- Without `--wait` checks that still run refuse as before. `--wait --dry-run` waits for nothing and
   shows the checks gate as one the verb would wait for.
 - The implementer and coordinator contracts name `--wait` for an approved
   pull request whose checks still run, in place of a dispatch or a poll per
@@ -95,6 +98,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 - `milestone close` gathers the decisions recorded on partial pull requests
   with the rest, from the comment each merge left on the task, once GitHub
   confirms the pull request merged and is part of it.
+- `--dry-run` said it would delete the head branch of a pull request from a
+  fork, which `task finish` leaves alone. Both now say that it stays (#479).
 - SPEC §4 says how such a task is planned and which pull request closes it,
   and the implementer, reviewer, coordinator and doc-synthesizer contracts say
   what each does with a part. A task with one pull request is finished as

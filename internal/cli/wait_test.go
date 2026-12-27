@@ -222,6 +222,42 @@ func TestWaitStopsForAPersonsComment(t *testing.T) {
 	}
 }
 
+// What a person writes outside the conversation counts too, and so does an
+// edit to what was there; what was there and has not changed does not.
+func TestWaitReadsTheWholeDiscussion(t *testing.T) {
+	old := tracker.Comment{Author: "davison", Body: "Looks fine.", URL: "#pullrequestreview-1"}
+	edited := old
+	edited.Body = "Please reopen this PR for a full review."
+	for name, tc := range map[string]struct {
+		then []tracker.Comment
+		code string
+	}{
+		"nothing new":   {[]tracker.Comment{old}, ""},
+		"a new review":  {[]tracker.Comment{old, {Author: "davison", URL: "#pullrequestreview-2"}}, "PR_COMMENTED"},
+		"an edit":       {[]tracker.Comment{edited}, "PR_COMMENTED"},
+		"an App's":      {[]tracker.Comment{old, {Author: "codecov[bot]", URL: "#discussion_r3"}}, ""},
+		"one withdrawn": {nil, ""},
+	} {
+		fakeClock(t)
+		f := runningFinish()
+		f.reviews = []tracker.Comment{old}
+		f.onRead = func(n int) error {
+			if n == 3 {
+				setChecks(f, "green")
+				f.reviews = tc.then
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		t.Log(name)
+		if tc.code != "" {
+			wantRefused(t, f, err, tc.code)
+		} else if err != nil || len(f.merged) != 1 {
+			t.Errorf("err %v, merged %v", err, f.merged)
+		}
+	}
+}
+
 // Comments that cannot be read are not taken for silence.
 func TestWaitNeedsThePullRequestsComments(t *testing.T) {
 	for name, at := range map[string]int{"before the wait": 1, "after it": 3} {

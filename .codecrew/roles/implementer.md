@@ -223,7 +223,8 @@ Then, every run:
   ever given another base branch (above). `gh codecrew task finish <n> --wait`
   merges when they pass and reads every gate again first; do not poll and do
   not merge around it. Mint your token just before, since it lives an hour. The wait puts time between your reading of the comments
-  and the merge, so a person's comment during it refuses `PR_COMMENTED`: read
+  and the merge, so what a person writes on the PR during it, in a comment, a
+  review or an inline thread, refuses `PR_COMMENTED`: read
   it as above, then run the verb again or hand back
   ([#453](https://github.com/radiusred/gh-codecrew/issues/453)).
 - **Landed means done.** When the PR that closes your task has merged

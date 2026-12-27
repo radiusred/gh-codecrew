@@ -912,10 +912,12 @@ Three independent layers, attacking different failure modes:
    the verb to wait for them, up to a limit. A wait relaxes no gate: every
    other gate must pass before it starts, one failed check or a moved head
    (`refused[HEAD_MOVED]`) ends it, and every gate is read again, on the
-   head whose checks were watched, before the merge. What GitHub will not
-   hold the merge request to is read once more directly before it. A person's
-   comment on the pull request during the wait ends it too
-   (`refused[PR_COMMENTED]`): it may reopen the PR (§7), which no gate reads.
+   head whose checks were watched, before the merge. What a
+   person writes on the pull request during the wait, in a comment, a review or
+   an inline thread, ends it too (`refused[PR_COMMENTED]`): it may reopen the
+   PR (§7), which no gate reads. With or without a wait, what GitHub will not
+   hold the merge request to is read once more directly before it, the approval
+   included.
    It never rebases or pushes. A partial pull request (§4) gets this layer
    and the next two exactly as the pull request that closes the task does. One
    that would close any issue refuses (`refused[PIECE_CLOSES_ISSUE]`), and so
@@ -1046,7 +1048,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `GATE_UNRECORDED` | `task finish` | A gate was raised and the label removed, but no `**Gate resolved:**` comment records the answer (§8). |
 | `GH_TOO_OLD` | any verb | The installed `gh` is below the floor the verbs need, checked up front rather than met inside a gate. |
 | `GH_UNREACHABLE` | any verb, `migrate`, `roles show`, `task new` | `gh` never reached GitHub — no route, no DNS, no credentials — named as itself and never folded into another condition. |
-| `HEAD_MOVED` | `task finish` | The pull request's head changed, or another pull request took its place, while `--wait` was waiting for its checks (§8). |
+| `HEAD_MOVED` | `task finish` | The pull request's head changed after the gates read it, or another pull request took its place while `--wait` was waiting (§8). |
 | `HUB_UNREADABLE` | any verb in a spoke | The hub's pointer could not be fetched or parsed, so no role resolves; routing fails closed rather than degrade to `~` everywhere (§5). |
 | `IDENTITY_UNRESOLVED` | `migrate` | GitHub answered and the answer did not type a 1.0 identity: nothing, both a user and an App, or an organization. |
 | `IDENTITY_UNTYPED` | any verb | A routing row's `identity` names no kind of principal; the grammar is `~`, `app:`, `user:`, `team:` (§5). |
@@ -1073,7 +1075,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `PIECE_TOO_LONG` | `task finish` | GitHub does not list all commits of the pull request given to `--piece`, so what they close is unknown (§4). |
 | `PIECE_UNLINKED` | `task finish` | The pull request given to `--piece` has no line in its body that starts `Part of #<n>` naming the task (§4). |
 | `PROTOCOL_MISMATCH` | any verb | A pointer's protocol major differs from the one this binary implements — the local one, or the hub's on the spoke's fetch (§5). |
-| `PR_COMMENTED` | `task finish` | A person commented on the pull request while `--wait` was waiting; the caller reads the comment before anything merges (§7, "Reopening a PR"). |
+| `PR_COMMENTED` | `task finish` | A person wrote on the pull request while `--wait` was waiting, in a comment, a review or an inline thread; the caller reads it before anything merges (§7, "Reopening a PR"). |
 | `REQUIREMENT_ID_MISMATCH` | `milestone close`, `milestone evidence` | An ID under `## Requirements` is not the milestone's own; the grammar is `M<milestone>-R<k>` (§4). |
 | `REQUIREMENT_UNDECLARED` | `milestone strike` | The ID to strike is not declared under that milestone's `## Requirements`. |
 | `REVIEW_NOT_COUNTED` | `task finish` | The protocol's review gate passed but GitHub's own required-review rule has not; the detail names the supported paths. |

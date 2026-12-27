@@ -43,7 +43,15 @@ func NormalizeLineEndings(s string) string {
 // or a verdict quoted in code is content in both — the record-reading rule
 // and the citation-reading rule are the same rule (M13-R6). It lived in
 // internal/cli beside the citation walk until the verdict scan needed it.
-func StripCode(text string) string {
+func StripCode(text string) string { return stripCode(text, " ") }
+
+// codeMark stands for an inline span in stripCode's text where a reader asks
+// what a line starts with or what two words have between them: it is neither
+// a space nor part of any word or reference.
+const codeMark = "\uFFFC"
+
+// stripCode is StripCode with span in place of each inline span.
+func stripCode(text, span string) string {
 	var out strings.Builder
 	var fence string  // the opening fence of the block being skipped
 	indented := false // inside an indented code block
@@ -87,7 +95,7 @@ func StripCode(text string) string {
 			continue
 		}
 		canOpen = blank || notParagraph(line, trimmed)
-		out.WriteString(stripSpans(line))
+		out.WriteString(stripSpans(line, span))
 	}
 	return out.String()
 }
@@ -207,9 +215,9 @@ func skipListMarker(line string) string {
 	return rest
 }
 
-// stripSpans replaces every closed inline code span on one line with a
-// space; a backtick run with no matching closer stays as it is.
-func stripSpans(line string) string {
+// stripSpans replaces every closed inline code span on one line with
+// span; a backtick run with no matching closer stays as it is.
+func stripSpans(line, span string) string {
 	var out strings.Builder
 	for i := 0; i < len(line); {
 		if line[i] != '`' {
@@ -244,7 +252,7 @@ func stripSpans(line string) string {
 			i += n
 			continue
 		}
-		out.WriteByte(' ')
+		out.WriteString(span)
 		i = end + n
 	}
 	return out.String()
