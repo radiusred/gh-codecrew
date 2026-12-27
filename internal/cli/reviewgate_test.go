@@ -109,7 +109,7 @@ func TestFinishRefusesAnotherBase(t *testing.T) {
 	f := cleanFinish()
 	f.pr.BaseRef = "release/1"
 	r := finishRefusal(t, f, crewRoles, false, false)
-	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, `"release/1"`) || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base main") {
+	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, `"release/1"`) || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base 'main'") {
 		t.Errorf("refusal = %v", r)
 	}
 	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
@@ -133,7 +133,7 @@ func TestFinishNamesAClosingPRGitHubIgnoresForItsBase(t *testing.T) {
 		{Number: 9, BaseRef: "release/1", Body: "Closes #7"},
 	}
 	r := finishRefusal(t, f, crewRoles, false, false)
-	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base main") {
+	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base 'main'") {
 		t.Errorf("refusal = %v", r)
 	}
 	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
@@ -207,7 +207,7 @@ func TestFinishNamesAnApprovalWithNoCommit(t *testing.T) {
 // Run from the hub on a spoke's task, the command the refusal gives must
 // reach the spoke's PR: the hub may have one with the same number.
 func TestWrongBaseNamesTheSpokesPR(t *testing.T) {
-	want := "gh pr edit 9 --repo o/spoke --base main"
+	want := "gh pr edit 9 --repo o/spoke --base 'main'"
 	spoke := func() *finishFake {
 		f := cleanFinish()
 		f.task.Ref.Repo, f.pr.Repo, f.pr.BaseRef = "o/spoke", "o/spoke", "release/1"
@@ -221,5 +221,57 @@ func TestWrongBaseNamesTheSpokesPR(t *testing.T) {
 	f.open = []tracker.OpenPR{{Number: 9, BaseRef: "release/1", Body: "Closes #7"}}
 	if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, want) {
 		t.Errorf("found by its body: %v", r)
+	}
+}
+
+// The default branch and the PR's base can move together. The new base is
+// then the default branch, and still not the one the gates read.
+func TestFinishRefusesABaseThatMovedWithTheDefaultBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		bypass  bool
+		movedAt int
+		wrote   int
+	}{
+		{"the ordinary merge", false, 2, 0},
+		{"the bypass merge", true, 2, 0},
+		{"while the bypass comments post", true, 3, 2},
+	} {
+		f := cleanFinish()
+		if tc.bypass {
+			f.viewer, f.pr.ReviewDecision = "davison", "REVIEW_REQUIRED"
+		}
+		f.onRead = func(n int) error {
+			if n == tc.movedAt {
+				f.pr.BaseRef, f.defaultBranch = "release/1", "release/1"
+			}
+			return nil
+		}
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, tc.bypass)
+		if err != nil || p.refusal != nil {
+			t.Fatalf("%s: err %v refusal %v", tc.name, err, p.refusal)
+		}
+		var r refusal
+		if err := run(&bytes.Buffer{}); !errors.As(err, &r) || r.Code != "WRONG_BASE" ||
+			!strings.Contains(r.Detail, `now merges into "release/1", and the gates read it against "main"`) || !strings.Contains(r.Detail, "run the verb again") {
+			t.Errorf("%s: err = %v, want WRONG_BASE naming both branches and a rerun", tc.name, err)
+		}
+		if len(f.merged) != 0 || len(f.writes) != tc.wrote {
+			t.Errorf("%s: merges %v, writes %v", tc.name, f.merged, f.writes)
+		}
+	}
+}
+
+// Git allows shell syntax in a branch name, and the command is pasted.
+func TestWrongBaseQuotesTheDefaultBranch(t *testing.T) {
+	for branch, want := range map[string]string{
+		"release(v2)": "--base 'release(v2)')",
+		"it's;$HOME":  `--base 'it'\''s;$HOME')`,
+	} {
+		f := cleanFinish()
+		f.defaultBranch = branch
+		if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, want) {
+			t.Errorf("%s: refusal = %v", branch, r)
+		}
 	}
 }

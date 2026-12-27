@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"strings"
 	"testing"
@@ -15,28 +16,29 @@ import (
 // of every write — a dry run must leave that record empty.
 type finishFake struct {
 	tracker.Tracker
-	task      tracker.Task
-	body      string               // the task issue body — its ## Adopts section is what finish reads
-	issues    map[int]tracker.Task // adopted captures, by number; anything else answers f.task
-	mergeSHA  string
-	comments  []tracker.Comment
-	viewer    string
-	prs       []int
-	pr        tracker.PR
-	onRead    func(n int) error // called before each PRInfo answers, with its count: moves f.pr along
-	prReads   int
-	open      []tracker.OpenPR // the repo's open pull requests
-	openErr   error
-	closes    []tracker.TitledIssue // what GitHub says the PR would close
-	closesErr error                 // when set, what the closing-references read fails with
-	writes    []string
-	closed    []string // the closing comment of every CloseIssue, in order
-	mergeErr  error    // what GitHub answers the merge request with, when it refuses
-	merged    []string // the head SHA each merge request was pinned to
-	rules     []tracker.BranchRule
-	rulesErr  error               // what the rules endpoint answers with — a 404 on a plan without rulesets
-	reported  map[string][]string // the check names reported on each head SHA
-	checksErr error               // when set, what the reported-checks read fails with
+	task          tracker.Task
+	body          string               // the task issue body — its ## Adopts section is what finish reads
+	issues        map[int]tracker.Task // adopted captures, by number; anything else answers f.task
+	mergeSHA      string
+	comments      []tracker.Comment
+	viewer        string
+	prs           []int
+	pr            tracker.PR
+	onRead        func(n int) error // called before each PRInfo answers, with its count: moves f.pr along
+	prReads       int
+	defaultBranch string           // the repo's, main when empty
+	open          []tracker.OpenPR // the repo's open pull requests
+	openErr       error
+	closes        []tracker.TitledIssue // what GitHub says the PR would close
+	closesErr     error                 // when set, what the closing-references read fails with
+	writes        []string
+	closed        []string // the closing comment of every CloseIssue, in order
+	mergeErr      error    // what GitHub answers the merge request with, when it refuses
+	merged        []string // the head SHA each merge request was pinned to
+	rules         []tracker.BranchRule
+	rulesErr      error               // what the rules endpoint answers with — a 404 on a plan without rulesets
+	reported      map[string][]string // the check names reported on each head SHA
+	checksErr     error               // when set, what the reported-checks read fails with
 	// After the merge the fake plays GitHub's close: the task reads closed
 	// once stillOpen reads have found it open (negative: it never closes),
 	// and a capture the verb closed reads closed unless captureOpen names it.
@@ -138,7 +140,7 @@ func (f *finishFake) DeleteBranch(_, b string) error {
 	return nil
 }
 func (f *finishFake) RepoInfo(string) (tracker.RepoInfo, error) {
-	return tracker.RepoInfo{DefaultBranch: "main"}, nil
+	return tracker.RepoInfo{DefaultBranch: cmp.Or(f.defaultBranch, "main")}, nil
 }
 
 func finishCtx(f *finishFake, roles map[string]config.Role) *ctx {

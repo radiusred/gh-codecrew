@@ -794,9 +794,10 @@ reads that comment, so the contracts hold it, and they all use these terms:
   when it requested changes. In pure solo it is the operator's confirmation
   in §4's form, posted after the comment that met the request; it needs no
   link of its own. `task finish --operator-confirm` posts it as it merges when
-  the PR has no approval from anyone but its author. With such an approval on
-  the PR, an advisory bot's included, the verb takes that and posts nothing,
-  so the operator posts the confirmation by hand before running it. An
+  the PR's current head has no approval from anyone but its author. With such
+  an approval on that head, an advisory bot's included, the verb takes that and
+  posts nothing, so the operator posts the confirmation by hand before running
+  it; an approval of an earlier commit does not stop it posting (§8). An
   approval or confirmation from before the operator's request never counts
   again.
 
@@ -1000,7 +1001,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `SPOKE_ROUTING` | any verb, `migrate` | A spoke's pointer carries a `roles:` block; the hub carries the one routing table (§5). |
 | `VERDICT_MISSING` | `milestone close` | A requirement has no QA verdict from the qa seat's holder. |
 | `VERDICT_UNSATISFIED` | `milestone close` | The latest verdict on a requirement is not `satisfied`. |
-| `WRONG_BASE` | `task finish` | The closing pull request merges into a branch other than the repository's default branch. |
+| `WRONG_BASE` | `task finish` | The closing pull request merges into a branch other than the repository's default branch, or its base changed after the gates read it. |
 
 - **Go**, single static binary (`CGO_ENABLED=0`), cross-compiled for
   linux/mac/windows. Also installable as a `gh` extension (`gh codecrew …`),
