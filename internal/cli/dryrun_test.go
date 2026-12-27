@@ -184,7 +184,7 @@ func gateLine(p *plan, name string) string {
 func TestPlanFinishCleanPassAndDryRunWritesNothing(t *testing.T) {
 	f := cleanFinish()
 	c := finishCtx(f, crewRoles)
-	p, run, err := planFinish(c, f.task.Ref, false, false)
+	p, run, err := planFinish(c, f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -220,7 +220,7 @@ func TestPlanFinishCleanPassAndDryRunWritesNothing(t *testing.T) {
 func TestPlanFinishRefusalStopsInOrder(t *testing.T) {
 	f := cleanFinish()
 	f.viewer = "myorg-reviewy[bot]" // not the seat that started it
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || run != nil {
 		t.Fatalf("err %v, run %v", err, run != nil)
 	}
@@ -257,7 +257,7 @@ func TestPlanFinishRefusesATaskNobodyStarted(t *testing.T) {
 	f := cleanFinish()
 	f.task.Assignees = []string{"davison"} // an assignee is not a start record
 	f.comments = []tracker.Comment{{Author: "davison", Body: "Plan looks right, picking this up."}}
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || run != nil {
 		t.Fatalf("err %v, run %v", err, run != nil)
 	}
@@ -277,7 +277,7 @@ func TestPlanFinishRefusesATaskNobodyStarted(t *testing.T) {
 	// The operator's override: recorded, and worded for a task with no
 	// start record.
 	f.viewer = "davison"
-	p, _, err = planFinish(finishCtx(f, crewRoles), f.task.Ref, false, true)
+	p, _, err = planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: true})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("bypass: err %v refusal %v", err, p.refusal)
 	}
@@ -294,7 +294,7 @@ func TestPlanFinishPreviewsBypassAndConfirmation(t *testing.T) {
 	f := cleanFinish()
 	f.viewer = "davison"
 	f.pr.ReviewDecision = "REVIEW_REQUIRED"
-	p, _, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, true)
+	p, _, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: true})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("err %v refusal %v", err, p.refusal)
 	}
@@ -307,7 +307,7 @@ func TestPlanFinishPreviewsBypassAndConfirmation(t *testing.T) {
 	}
 	// The same preview as a crew identity refuses before any write.
 	f.viewer = "myorg-reviewy[bot]"
-	p, _, _ = planFinish(finishCtx(f, crewRoles), f.task.Ref, false, true)
+	p, _, _ = planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: true})
 	var r refusal
 	if !errors.As(p.refusal, &r) || r.Code != "CREW_BYPASS" {
 		t.Errorf("crew bypass preview = %v", p.refusal)
@@ -316,7 +316,7 @@ func TestPlanFinishPreviewsBypassAndConfirmation(t *testing.T) {
 	f = cleanFinish()
 	f.viewer, f.pr.Author, f.pr.ApprovedBy, f.pr.ReviewDecision = "davison", "davison", nil, ""
 	f.comments = []tracker.Comment{{Author: "davison", Body: tracker.StartRecord("davison")}}
-	p, _, _ = planFinish(finishCtx(f, nil), f.task.Ref, true, false)
+	p, _, _ = planFinish(finishCtx(f, nil), f.task.Ref, finishOptions{operatorConfirm: true})
 	if p.refusal != nil {
 		t.Fatalf("solo confirm: %v", p.refusal)
 	}
@@ -338,7 +338,7 @@ func TestPlanFinishPreviewsBypassAndConfirmation(t *testing.T) {
 	f = cleanFinish()
 	f.viewer, f.pr.ApprovedBy, f.pr.ReviewDecision = "davison", nil, ""
 	f.comments = []tracker.Comment{{Author: "davison", Body: tracker.StartRecord("davison")}}
-	p, _, _ = planFinish(finishCtx(f, nil), f.task.Ref, true, false)
+	p, _, _ = planFinish(finishCtx(f, nil), f.task.Ref, finishOptions{operatorConfirm: true})
 	if p.refusal != nil {
 		t.Fatalf("solo confirm on another author's PR: %v", p.refusal)
 	}
@@ -591,7 +591,7 @@ func TestPlanFinishNoChecksNamesTheSkippingPath(t *testing.T) {
 	f := cleanFinish()
 	f.pr.ChecksOK = false
 	f.pr.NoChecks = true
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || run != nil {
 		t.Fatalf("err %v, run %v", err, run != nil)
 	}
@@ -625,7 +625,7 @@ func TestPlanFinishNoChecksPermissionNamesAppAndPermission(t *testing.T) {
 		f := cleanFinish()
 		f.pr.ChecksOK = false
 		f.pr.ChecksUnreadable = perm
-		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 		if err != nil || run != nil {
 			t.Fatalf("%s: err %v, run %v", perm, err, run != nil)
 		}
@@ -670,7 +670,7 @@ func TestHumanSeatHolderIsNotCrew(t *testing.T) {
 	f.viewer = "alice"
 	f.pr.ReviewDecision = "REVIEW_REQUIRED"
 	f.pr.ApprovedBy = []string{"alice"}
-	p, _, err := planFinish(finishCtx(f, humanReviewer), f.task.Ref, false, true)
+	p, _, err := planFinish(finishCtx(f, humanReviewer), f.task.Ref, finishOptions{bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func TestHumanSeatHolderIsNotCrew(t *testing.T) {
 	f.viewer = "myorg-coder[bot]"
 	f.pr.ReviewDecision = "REVIEW_REQUIRED"
 	f.pr.ApprovedBy = []string{"alice"}
-	p, _, _ = planFinish(finishCtx(f, humanReviewer), f.task.Ref, false, true)
+	p, _, _ = planFinish(finishCtx(f, humanReviewer), f.task.Ref, finishOptions{bypass: true})
 	var r refusal
 	if !errors.As(p.refusal, &r) || r.Code != "CREW_BYPASS" {
 		t.Errorf("app:-typed holder's bypass = %v, want CREW_BYPASS", p.refusal)
@@ -697,13 +697,13 @@ func TestHumanSeatHolderIsNotCrew(t *testing.T) {
 	f = cleanFinish()
 	f.viewer, f.pr.Author, f.pr.ApprovedBy, f.pr.ReviewDecision = "alice", "alice", nil, ""
 	f.comments = []tracker.Comment{{Author: "alice", Body: tracker.StartRecord("alice")}}
-	p, _, _ = planFinish(finishCtx(f, soloReview), f.task.Ref, true, false)
+	p, _, _ = planFinish(finishCtx(f, soloReview), f.task.Ref, finishOptions{operatorConfirm: true})
 	if p.refusal != nil {
 		t.Errorf("a user:-typed holder was refused --operator-confirm: %v", p.refusal)
 	}
 	f.viewer, f.pr.Author = "myorg-coder[bot]", "myorg-coder[bot]"
 	f.comments = []tracker.Comment{{Author: "myorg-coder[bot]", Body: tracker.StartRecord("myorg-coder[bot]")}}
-	p, _, _ = planFinish(finishCtx(f, soloReview), f.task.Ref, true, false)
+	p, _, _ = planFinish(finishCtx(f, soloReview), f.task.Ref, finishOptions{operatorConfirm: true})
 	if !errors.As(p.refusal, &r) || r.Code != "SELF_CONFIRM" {
 		t.Errorf("app:-typed holder's confirmation = %v, want SELF_CONFIRM", p.refusal)
 	}
@@ -722,7 +722,7 @@ func TestPlanFinishClosesTheAdoptedCaptures(t *testing.T) {
 	f.mergeSHA = "d1ff00d"
 	c := finishCtx(f, crewRoles)
 
-	p, run, err := planFinish(c, f.task.Ref, false, false)
+	p, run, err := planFinish(c, f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -764,7 +764,7 @@ func TestPlanFinishClosesTheAdoptedCaptures(t *testing.T) {
 func TestPlanFinishWithoutAdoptionsClosesNothing(t *testing.T) {
 	f := cleanFinish()
 	f.body = "## Goal\ng\n\n## Plan\np\n"
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -788,7 +788,7 @@ func TestCloseAdoptedNotesAMergeCommitItCannotName(t *testing.T) {
 	f := cleanFinish()
 	f.body = "## Adopts\n- #193 — the capture\n\n## Plan\np\n"
 	f.mergeSHA = ""
-	_, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	_, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -881,7 +881,7 @@ func TestFinishNotesClosingReferencesBeyondTheTask(t *testing.T) {
 		{Ref: tracker.IssueRef{Repo: "o/r", Number: 7}, Title: "Seven"},
 		{Ref: tracker.IssueRef{Repo: "o/r", Number: 42}, Title: "An example ref in the prose"},
 	}
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("an unintended reference is a note, not a refusal: err %v refusal %v", err, p.refusal)
 	}
@@ -913,7 +913,7 @@ func TestFinishNotesClosingReferencesBeyondTheTask(t *testing.T) {
 // A PR that closes only its task says nothing at all — in either mode.
 func TestFinishSaysNothingWhenThePRClosesOnlyTheTask(t *testing.T) {
 	f := cleanFinish()
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -938,7 +938,7 @@ func TestFinishSaysNothingWhenThePRClosesOnlyTheTask(t *testing.T) {
 func TestFinishNotesAnUnreadableClosingReference(t *testing.T) {
 	f := cleanFinish()
 	f.closesErr = errors.New("502")
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil || run == nil {
 		t.Fatalf("an advisory read must not abort the finish: err %v refusal %v", err, p.refusal)
 	}
@@ -980,7 +980,7 @@ func TestFinishAsksGitHubToMergeABlockedPR(t *testing.T) {
 	f.pr.MergeStateStatus, f.pr.BaseRef = "BLOCKED", "main"
 	f.rules = lintRule
 	f.reported = map[string][]string{"abc": {"Lint commit messages", "test"}}
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -1023,7 +1023,7 @@ func TestFinishReportsGitHubsMergeRefusalVerbatim(t *testing.T) {
 	f.body = "## Goal\ng\n\n## Adopts\n- #193 — the capture\n\n## Plan\np\n"
 	f.pr.MergeStateStatus, f.pr.BaseRef = "BLOCKED", "main"
 	f.mergeErr = refusedByGitHub
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -1042,7 +1042,7 @@ func TestFinishReportsGitHubsMergeRefusalVerbatim(t *testing.T) {
 	f.viewer = "davison"
 	f.pr.ReviewDecision, f.pr.MergeStateStatus = "REVIEW_REQUIRED", "BLOCKED"
 	f.mergeErr = refusedByGitHub
-	p, run, err = planFinish(finishCtx(f, crewRoles), f.task.Ref, false, true)
+	p, run, err = planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: true})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("bypass plan: err %v refusal %v", err, p.refusal)
 	}
@@ -1075,7 +1075,7 @@ func TestFinishNotesARequiredCheckNothingReported(t *testing.T) {
 		{Type: "required_status_checks", Checks: []string{"Lint commit messages"}},
 	}
 	f.reported = map[string][]string{"abc": {"test"}}
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -1121,7 +1121,7 @@ func TestFinishSaysNothingWithoutAPolicyToReport(t *testing.T) {
 		f.pr.BaseRef = "main"
 		f.rules, f.rulesErr, f.checksErr = lintRule, tc.rulesErr, tc.checksErr
 		f.reported = map[string][]string{"abc": tc.reported}
-		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 		if err != nil || p.refusal != nil {
 			t.Fatalf("%s: err %v refusal %v", tc.name, err, p.refusal)
 		}
@@ -1137,7 +1137,7 @@ func TestFinishSaysNothingWithoutAPolicyToReport(t *testing.T) {
 	f := cleanFinish()
 	f.pr.BaseRef, f.pr.MergeStateStatus = "main", "BLOCKED"
 	f.rulesErr = errors.New("gh api: Not Found (HTTP 404)")
-	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	var buf bytes.Buffer
 	p.print(&buf)
 	if !strings.Contains(buf.String(), "as BLOCKED") || strings.Contains(buf.String(), "rules in force") {
@@ -1150,7 +1150,7 @@ func TestFinishSaysNothingWithoutAPolicyToReport(t *testing.T) {
 func finishLive(t *testing.T, f *finishFake) (string, []time.Duration) {
 	t.Helper()
 	waits := recordSleeps(t)
-	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
@@ -1274,7 +1274,7 @@ func TestFinishReadsTheAdoptedCapturesBack(t *testing.T) {
 func TestFinishDryRunMergeLineIsUnchanged(t *testing.T) {
 	f := cleanFinish()
 	waits := recordSleeps(t)
-	p, _, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, _, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}

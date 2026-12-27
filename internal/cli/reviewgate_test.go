@@ -14,7 +14,7 @@ import (
 // refusal; nothing may be written, and no run handed back.
 func finishRefusal(t *testing.T, f *finishFake, roles map[string]config.Role, operatorConfirm, bypass bool) refusal {
 	t.Helper()
-	p, run, err := planFinish(finishCtx(f, roles), f.task.Ref, operatorConfirm, bypass)
+	p, run, err := planFinish(finishCtx(f, roles), f.task.Ref, finishOptions{operatorConfirm: operatorConfirm, bypass: bypass})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestFinishRefusesAnApprovalOfAnEarlierHead(t *testing.T) {
 	}
 
 	// The dry run shows it as a gate of its own, after the review it is about.
-	p, _, _ := planFinish(finishCtx(staleHead(), crewRoles), tracker.IssueRef{Repo: "o/r", Number: 7}, false, false)
+	p, _, _ := planFinish(finishCtx(staleHead(), crewRoles), tracker.IssueRef{Repo: "o/r", Number: 7}, finishOptions{})
 	if l := gateLine(p, "review"); !strings.HasSuffix(l, ": ok") {
 		t.Errorf("review: %q", l)
 	}
@@ -91,7 +91,7 @@ func TestFinishStaleApprovalInTheSoloTier(t *testing.T) {
 	f = staleHead()
 	f.viewer = "davison"
 	f.comments = []tracker.Comment{{Author: "davison", Body: tracker.StartRecord("davison")}}
-	p, run, err := planFinish(finishCtx(f, nil), f.task.Ref, true, false)
+	p, run, err := planFinish(finishCtx(f, nil), f.task.Ref, finishOptions{operatorConfirm: true})
 	if err != nil || p.refusal != nil || run == nil {
 		t.Fatalf("--operator-confirm over a stale approval: err %v refusal %v", err, p.refusal)
 	}
@@ -112,7 +112,7 @@ func TestFinishRefusesAnotherBase(t *testing.T) {
 	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, `"release/1"`) || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base 'main'") {
 		t.Errorf("refusal = %v", r)
 	}
-	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if l := gateLine(p, "base branch"); !strings.Contains(l, "refused[WRONG_BASE]") {
 		t.Errorf("base branch: %q", l)
 	}
@@ -136,7 +136,7 @@ func TestFinishNamesAClosingPRGitHubIgnoresForItsBase(t *testing.T) {
 	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base 'main'") {
 		t.Errorf("refusal = %v", r)
 	}
-	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if l := gateLine(p, "base branch"); !strings.Contains(l, "refused[WRONG_BASE]") {
 		t.Errorf("base branch: %q", l)
 	}
@@ -181,7 +181,7 @@ func TestFinishRefusesARetargetAfterTheGates(t *testing.T) {
 			}
 			return nil
 		}
-		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, tc.bypass)
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: tc.bypass})
 		if err != nil || p.refusal != nil {
 			t.Fatalf("%s: err %v refusal %v", tc.name, err, p.refusal)
 		}
@@ -247,7 +247,7 @@ func TestFinishRefusesABaseThatMovedWithTheDefaultBranch(t *testing.T) {
 			}
 			return nil
 		}
-		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, tc.bypass)
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: tc.bypass})
 		if err != nil || p.refusal != nil {
 			t.Fatalf("%s: err %v refusal %v", tc.name, err, p.refusal)
 		}
