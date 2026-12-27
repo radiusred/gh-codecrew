@@ -289,7 +289,10 @@ however it is triggered:
   session holding nothing but the role contract, the task, and the diff;
   better, when available, is a different model or harness — `harness:` in
   the routing table is the declared intent, and de-correlated judgment is
-  the point of splitting the seats.
+  the point of splitting the seats. A later round starts just as clean, and
+  the seat's earlier reviews are on the PR: the reviewer contract has the
+  session read them first and bounds what the round may request changes
+  for. The dispatch prompt stays the same and adds no scope of its own.
 - **QA dispatches start with reachable evidence.** Before dispatching the
   qa role, the coordination layer runs `gh codecrew milestone evidence <milestone number>` —
   citations that 404 cost a requirement its verdict once and the check is

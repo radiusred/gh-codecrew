@@ -103,7 +103,10 @@ read every seat's credentials through its own 401
   the wrong principal.
 - **Own the review loop in both directions.** PR opened → dispatch the
   reviewer. Changes requested → the implementer, then the reviewer again on
-  the new head; never both in parallel. Approved → **the seat that started
+  the new head; never both in parallel. The reviewer contract bounds that
+  later round ("Rounds"), and your brief does not widen it: name the PR and
+  the head, not new ground to cover. Only the operator reopens the whole
+  PR, in a comment on it. Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
   `NOT_OWNER` (#164, finding 58;
