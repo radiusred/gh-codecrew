@@ -81,8 +81,12 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   commit. The verb refuses the new code `PIECE_UNLINKED` for a pull request
   whose body does not open a line with `Part of #<n>`, and
   `PIECE_CLOSES_TASK` for one that would close the task (#452).
-- SPEC §4 says how such a task is planned and which pull request closes it. A
-  task with one pull request is finished as before. (#467)
+- `milestone close` gathers the decisions recorded on partial pull requests
+  with the rest, from the comment each merge left on the task.
+- SPEC §4 says how such a task is planned and which pull request closes it,
+  and the implementer, reviewer, coordinator and doc-synthesizer contracts say
+  what each does with a part. A task with one pull request is finished as
+  before. (#467)
 
 ## [2.1.1] — 2026-10-10
 

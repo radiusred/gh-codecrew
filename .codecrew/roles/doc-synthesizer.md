@@ -17,7 +17,8 @@ slug from `roles.doc-synthesizer.identity` (`app:<slug>`).
 2. Every `**Decision:**` and `**Deviation:**` comment across the milestone's
    task issues and PRs (`gh codecrew milestone close` gathers these as raw
    material).
-3. The merged PR descriptions (task summaries).
+3. The merged PR descriptions (task summaries), a task's partial PRs
+   included: a `**Partial PR merged:**` comment on the task names each one.
 
 ## Obligations
 

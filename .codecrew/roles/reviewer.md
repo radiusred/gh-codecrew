@@ -83,7 +83,12 @@ an agent-gated merge into a self-approval.
   ([#303](https://github.com/radiusred/gh-codecrew/issues/303)). Adopted
   captures belong under the task's `## Adopts` section and are closed by
   `task finish` after the merge, never by a keyword in the body. An extra
-  reference is a finding: the body is the fix.
+  reference is a finding: the body is the fix. A partial PR says `Part of
+  #<task>` at the start of a line and must close nothing. Judge it against
+  the part the task's Plan gives it, not against the whole task, and check
+  that it is sound to merge without the parts still to come. On the PR that
+  closes the task, check that every part in the Plan has merged or is in this
+  PR ([SPEC §4](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#a-task-in-several-pull-requests)).
 - **Documented commands, executed:** run every command the diff documents,
   verbatim — a command that cannot complete as written is a finding, not a
   nit. Reading passes what execution fails: both M4 not-satisfied verdicts

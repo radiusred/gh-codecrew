@@ -138,6 +138,18 @@ Then, every run:
   the merge with a comment pointing back at the task and this PR — do not
   add a `Closes` line for one, and do not close it by hand
   ([#193](https://github.com/radiusred/gh-codecrew/issues/193)).
+- **A task in several PRs is planned that way.** Split a task only where the
+  parts can be reviewed and merged on their own, and list them in the Plan
+  before the first commit; a split found necessary later is a Deviation. Cut
+  each part from the up-to-date default branch, not from another part. Every
+  part but the last is a partial PR: its body has a line that starts
+  `Part of #123` and says which part it is, and nothing in the body or the
+  commit messages closes the task, so the check below must list nothing. The
+  last one carries `Closes #123` and merges when the others have. Once a
+  partial PR is approved, finish it with `gh codecrew task finish 123 --piece
+  <pr>`; the task stays yours and open, and you carry on with the next part
+  ([SPEC §4](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#a-task-in-several-pull-requests),
+  [#452](https://github.com/radiusred/gh-codecrew/issues/452)).
 - **No closing word before any other ref, anywhere in the body.** GitHub
   parses the PR body itself, as prose, and none of the protocol's own
   readers stand between it and your text: a `close`, `closes`, `closed`,
@@ -154,7 +166,7 @@ Then, every run:
   gh pr view <n> --json closingIssuesReferences
   ```
 
-  Your task's number, alone. Anything else is a body to edit before the
+  Your task's number, alone, or nothing for a partial PR. Anything else is a body to edit before the
   reviewer sees it; `task finish` says the same thing again before it
   merges, but by then the PR has been reviewed against a lie.
 - **Requesting the review.** Whether to request one at all is the reviewer
@@ -200,8 +212,8 @@ Then, every run:
   and the merge, so a person's comment during it refuses `PR_COMMENTED`: read
   it as above, then run the verb again or hand back
   ([#453](https://github.com/radiusred/gh-codecrew/issues/453)).
-- **Landed means done.** When your PR has merged through `task finish`,
-  your task is done: hand back to the coordination layer the way your
+- **Landed means done.** When the PR that closes your task has merged
+  through `task finish`, your task is done: hand back to the coordination layer the way your
   platform wakes it, and never park yourself "until the coordinator's next
   verb" — the same deadlock stalled three seat pairs in the orchestrator
   run ([#119](https://github.com/radiusred/gh-codecrew/issues/119), findings
