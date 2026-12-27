@@ -146,7 +146,7 @@ read every seat's credentials through its own 401
   the record, never a fixed seat; the verb refuses any other seat with
   `NOT_OWNER` (#164, finding 58;
   [#165](https://github.com/radiusred/gh-codecrew/issues/165)). Dispatch it
-  on the approval even while checks still run: the seat waits with `--wait`,
+  on the approval even while checks still run: the seat waits itself,
   and you neither poll CI nor dispatch again when it ends. The verb is
   the only merge point for a task. A partial PR (SPEC §4) goes round the same
   loop, and its owner finishes it with `task finish <n> --piece <pr>`. That
