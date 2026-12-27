@@ -770,8 +770,9 @@ App creation). v1 roles:
   table, owns the review loop in both directions (reviewer on a PR,
   implementer on changes requested, the reviewer again once the findings are
   fixed or answered, its latest verdict is dismissed by hand or the operator
-  reopens the whole PR, the task's owner on approval) with a brief that never widens a later round, raises
-  the gates only a human can answer, and drives `milestone evidence` and
+  reopens the whole PR, the task's owner on approval) with never a review
+  beside a fix and a brief that never widens a later round, raises the gates
+  only a human can answer, and drives `milestone evidence` and
   `milestone close`. It never writes code, reviews, QA verdicts or merges; its
   App holds contents: read, issues: write, pull requests: read and
   metadata, never more. Unrouted it is the operator — every project has a
@@ -794,7 +795,10 @@ reads that comment, so the contracts hold it, and they all use these terms:
   land as, or, where no model review ran, a comment the operator posts once
   they have reviewed the PR again. Any other review or comment leaves it
   unmet, whatever it links.
-- Until it is met, one round is due and nothing merges.
+- Until it is met, one round is due and nothing merges. That round never runs
+  beside a fix: where changes are already requested, or an in-flight review
+  requests them without meeting the request, the author fixes or answers
+  them first, and the round after that is the one due.
 - Once it is met, the merge needs an approval that is not older than the
   review that met it: that review itself when it approves, or a later round's
   when it requested changes. In pure solo it is the operator's confirmation
