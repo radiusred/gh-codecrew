@@ -855,10 +855,11 @@ Three independent layers, attacking different failure modes:
    the verb to wait for them, up to a limit. A wait relaxes no gate: every
    other gate must pass before it starts, one failed check or a moved head
    (`refused[HEAD_MOVED]`) ends it, and every gate is read again, on the
-   head whose checks were watched, before the merge. A person's comment on
-   the pull request during the wait ends it too (`refused[PR_COMMENTED]`):
-   it may reopen the PR (§7), which no gate reads. It never rebases or
-   pushes.
+   head whose checks were watched, before the merge. What GitHub will not
+   hold the merge request to is read once more directly before it. A person's
+   comment on the pull request during the wait ends it too
+   (`refused[PR_COMMENTED]`): it may reopen the PR (§7), which no gate reads.
+   It never rebases or pushes.
 2. **Independent review** — the reviewer role holder's approval required to
    merge when the seat routes to a distinct principal; any non-doer approval
    only when the role is operator-held. The approval must be on the pull

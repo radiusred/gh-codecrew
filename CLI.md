@@ -829,18 +829,26 @@ job registered later than that is not waited for, so make the last one a
 required check where that matters. The routing table is the one read at the
 start.
 
+Directly before the merge request, after any confirmation or bypass comment of
+its own, the verb reads once more what GitHub does not hold the request to: the
+task's state and label, and the pull request's state, base, checks, approvals,
+review decision and comments. A change that a gate refuses, or a person's
+comment other than the ones the verb posted, stops the merge there. It makes
+the same check before posting a comment of its own; one already posted stays if
+the second check refuses. GitHub can pin a merge to the head commit and to
+nothing else, so a change in the moment between that last read and the merge is
+not caught.
+
 `--timeout` covers all of this, up to sending the merge request. A read gets
-what is left of it, and what is not merged when it runs out refuses
-[`CHECKS_PENDING`](SPEC.md#10-the-cli), so give it more than a minute. The last
-read before the merge, the one that checks the base again, also refuses a
-check that failed or runs again and a head that moved. If it refuses after the
-verb has posted a confirmation or bypass comment, that comment stays on the
-pull request. Within the limit, a pull request on which nothing has reported
+what is left of it, no comment is posted after it, and what is not merged when
+it runs out refuses [`CHECKS_PENDING`](SPEC.md#10-the-cli), so give it more than
+a minute. Within the limit, a pull request on which nothing has reported
 yet, as just after a push, is given two minutes from the start of the wait
 before [`NO_CHECKS`](SPEC.md#10-the-cli). Checks that are already green are not
 waited for. The verb never rebases or pushes. Once the wait has begun, a read
 that fails or takes over a minute is tried again, five in a row ending the
-wait. An App's installation token lives one hour, so mint one just before a
+wait. The check directly before the merge is the exception: a read that fails
+there ends the verb with nothing merged. An App's installation token lives one hour, so mint one just before a
 wait, and keep `--timeout` under the hour: a token GitHub rejects ends the wait
 with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 

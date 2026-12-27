@@ -458,7 +458,7 @@ type finishOptions struct {
 	bypass          bool
 	wait            bool          // unfinished checks are waited for, not refused
 	timeout         time.Duration // how long, with wait
-	limit           *waitLimit    // the wait this finish follows, which its merge is held to
+	waited          *waited       // the wait this finish follows, whose terms its merge is held to
 }
 
 // planFinish evaluates task finish's gates in order and decides its
@@ -589,28 +589,8 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		return p.stop(finishGates), nil, nil
 	}
 
-	// The model-review mandate (#73 Decision): where a distinct principal
-	// holds the reviewer seat, that holder's approving review is the gate —
-	// other approvals coexist but do not satisfy it, and the solo
-	// confirmation cannot stand in for a holder that exists.
-	nonAuthor := func(login string) bool { return login != pr.Author }
-	counts, confirmable := nonAuthor, true
-	reviewerHolder, holderErr := holder(c.rolesConfig().Roles, "reviewer")
-	if holderErr == nil && !reviewerHolder.Operator() {
-		counts, confirmable = func(login string) bool { return c.holdsRole(login, "reviewer") }, false
-	}
-	onHead := anyLogin(pr.ApprovedBy, counts)
-	stale, isStale := staleApproval(pr, counts)
-	confirmed := confirmable && o.operatorConfirm
-	e = nil
-	switch {
-	case onHead || isStale || confirmed:
-	case !confirmable:
-		e = refuse("NO_HOLDER_REVIEW", "PR #%d has no approving review from the reviewer role's holder (%s) — the role defines whose review counts; dispatch the reviewer (docs/identities.md)", pr.Number, reviewerHolder)
-	default:
-		e = refuse("NO_NONDOER_APPROVAL", "PR #%d has no approving review from a non-author (solo tier: rerun with --operator-confirm)", pr.Number)
-	}
-	if !p.gate("review", e) {
+	review := readReview(c, pr, o)
+	if !p.gate("review", review.refused) {
 		return p.stop(finishGates), nil, nil
 	}
 	// The approval stands for the commit it was made on. What was pushed
@@ -620,15 +600,14 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	// goes back for the new commits, where NO_HOLDER_REVIEW asks for a first
 	// review. An operator's confirmation is made on the head that merges.
 	switch {
-	case onHead:
+	case review.onHead:
 		p.gate("approval on the current head", nil)
-	case confirmed:
+	case review.confirmed:
 		p.na("approval on the current head")
 	default:
-		p.gate("approval on the current head", approvalStale(pr, stale))
+		p.gate("approval on the current head", review.stale)
 		return p.stop(finishGates), nil, nil
 	}
-	approved := anyLogin(pr.ApprovedBy, nonAuthor)
 	// Decide the merge path before writing anything: a REVIEW_NOT_COUNTED
 	// refusal must land before the operator-confirm comment, or a rerun
 	// with --bypass would record the confirmation twice (testy finding on
@@ -651,7 +630,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		}
 		posts = append(posts, fmt.Sprintf("**Owner bypass:** %s; finished by @%s with --bypass (SPEC §8 — the seat that started a task finishes it; this is the operator's recorded override).", started, viewer))
 	}
-	if !approved {
+	if !review.approved {
 		// Crew identities can never waive review; a human operator can —
 		// including on their own PR, where no distinct principal exists
 		// (pure solo tier, SPEC §5) — and the record says so.
@@ -773,6 +752,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	// dry run reads the clone without fetching; run decides again on the
 	// merged state.
 	planClone(c.t, pr, c.current, false).would(p)
+	planned := mergePath{approved: review.approved, admin: admin}
 	run := func(w io.Writer) error {
 		for _, n := range preMerge {
 			fmt.Fprintln(w, n)
@@ -783,17 +763,30 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		// The merge request can be pinned to a head and not to a base: GitHub
 		// merges into whatever the base is when it is asked. So the base is
 		// read again before anything is written, and once more when comments
-		// came between that read and the merge.
-		if err := lastLook(c.t, pr, o.limit); err != nil {
+		// came between that read and the merge. A finish that waited reads
+		// more there (waited.lastLook).
+		look := func() error {
+			if o.waited != nil {
+				return o.waited.lastLook(c, ref, pr, o, planned)
+			}
+			_, err := recheckBase(c.t, pr)
+			return err
+		}
+		if err := look(); err != nil {
 			return err
 		}
 		for _, m := range posts {
+			if o.waited != nil {
+				if err := o.waited.beforeWriting(pr, viewer, m); err != nil {
+					return err
+				}
+			}
 			if err := c.t.Comment(prRef, m); err != nil {
 				return err
 			}
 		}
 		if len(posts) > 0 {
-			if err := lastLook(c.t, pr, o.limit); err != nil {
+			if err := look(); err != nil {
 				return err
 			}
 		}
@@ -979,6 +972,48 @@ func seatName(viewer string) string {
 		return "App " + slug
 	}
 	return "@" + viewer
+}
+
+// reviewState is what the review gates make of one read of the pull request.
+type reviewState struct {
+	refused   error // no approval that counts, on any commit, and no confirmation in its place
+	stale     error // the one that counts is on another commit
+	onHead    bool  // an approval that counts is on the head
+	confirmed bool  // the operator's confirmation may stand in for one
+	approved  bool  // someone but the author approved the head, whether or not it counts
+}
+
+func readReview(c *ctx, pr tracker.PR, o finishOptions) (r reviewState) {
+	// The model-review mandate (#73 Decision): where a distinct principal
+	// holds the reviewer seat, that holder's approving review is the gate —
+	// other approvals coexist but do not satisfy it, and the solo
+	// confirmation cannot stand in for a holder that exists.
+	nonAuthor := func(login string) bool { return login != pr.Author }
+	counts, confirmable := nonAuthor, true
+	reviewerHolder, holderErr := holder(c.rolesConfig().Roles, "reviewer")
+	if holderErr == nil && !reviewerHolder.Operator() {
+		counts, confirmable = func(login string) bool { return c.holdsRole(login, "reviewer") }, false
+	}
+	r.onHead = anyLogin(pr.ApprovedBy, counts)
+	stale, isStale := staleApproval(pr, counts)
+	r.confirmed = confirmable && o.operatorConfirm
+	r.approved = anyLogin(pr.ApprovedBy, nonAuthor)
+	switch {
+	case r.onHead || r.confirmed:
+	case isStale:
+		r.stale = approvalStale(pr, stale)
+	case !confirmable:
+		r.refused = refuse("NO_HOLDER_REVIEW", "PR #%d has no approving review from the reviewer role's holder (%s) — the role defines whose review counts; dispatch the reviewer (docs/identities.md)", pr.Number, reviewerHolder)
+	default:
+		r.refused = refuse("NO_NONDOER_APPROVAL", "PR #%d has no approving review from a non-author (solo tier: rerun with --operator-confirm)", pr.Number)
+	}
+	return r
+}
+
+// mergePath is how the plan decided to merge: what its comments record.
+type mergePath struct {
+	approved bool // on a non-author's approval, so with no confirmation posted
+	admin    bool // through the ruleset's administrator bypass
 }
 
 // mergeGate decides the merge path from GitHub's own review decision,

@@ -60,15 +60,15 @@ var (
 // is a margin and not a proof: a job registered later than that is missed.
 //
 // The limit covers all of it, the reads between the gates and the merge
-// included (lastLook): each read gets what is left of it, and what is not on
+// included (waited.lastLook): each read gets what is left of it, and what is not on
 // its way to GitHub when it runs out is refused.
 func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, watched tracker.PR, since time.Time) (*plan, func(io.Writer) error, error) {
 	limit := &waitLimit{start: now(), timeout: o.timeout}
-	o.limit = limit
 	elapsed := limit.elapsed
 	fmt.Fprintf(w, "waiting up to %s for the checks on PR #%d at %s\n", span(o.timeout), watched.Number, shortSHA(watched.HeadSHA))
 
 	comments := &commentWatch{pr: tracker.IssueRef{Repo: watched.Repo, Number: watched.Number}, since: since}
+	o.waited = &waited{limit: limit, comments: comments}
 	var greenSince time.Time // zero while the last read was not green
 	unreported := watched.NoChecks
 	outOfTime := func() error {
@@ -253,25 +253,86 @@ func within[T any](limit *waitLimit, read func() (T, error)) (T, error) {
 	}
 }
 
-// lastLook reads the pull request once more just before the merge, pr being
-// what the gates read. Its base must be unchanged (recheckBase). After a
-// wait the read is also held to the limit, and to what the wait promises: a
-// failed check, one running again or a moved head merges nothing.
-func lastLook(t tracker.Tracker, pr tracker.PR, limit *waitLimit) error {
-	current, err := within(limit, func() (tracker.PR, error) { return recheckBase(t, pr) })
-	switch {
-	case errors.Is(err, errOutOfTime):
-		return limit.ranOut(pr, "was ready, but the merge was not requested")
-	case err != nil || limit == nil:
+// waited is a wait that ended with every gate passed, and what holds the
+// finish to its terms from there to the merge request.
+type waited struct {
+	limit    *waitLimit
+	comments *commentWatch
+}
+
+// beforeWriting is asked before each comment the verb posts: the limit holds
+// for it, and the comment is the verb's own, not a person's new one.
+func (wd *waited) beforeWriting(pr tracker.PR, viewer, body string) error {
+	if wd.limit.left() <= 0 {
+		return wd.limit.ranOut(pr, notRequested)
+	}
+	wd.comments.own = append(wd.comments.own, tracker.Comment{Author: viewer, Body: body})
+	return nil
+}
+
+const notRequested = "was ready, but the merge was not requested"
+
+// lastLook reads once more, just before the merge request, everything that
+// can have changed since the gates read it and that GitHub will not hold the
+// request to: it is pinned to the head and to nothing else. pr is what the
+// gates read, and path what the verb's comments say the merge rests on. The
+// comments are read last, because a person's is the one thing here no other
+// read shows. A read that fails is not tried again: nothing is merged.
+//
+// What changes after its read, in the moment before GitHub merges, is missed.
+func (wd *waited) lastLook(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
+	_, err := within(wd.limit, func() (struct{}, error) { return struct{}{}, wd.unchanged(c, ref, pr, o, path) })
+	if err == nil {
+		var said *tracker.Comment
+		if said, err = wd.comments.read(c.t, wd.limit); said != nil {
+			return commentedOn(pr, said)
+		}
+	}
+	if errors.Is(err, errOutOfTime) {
+		return wd.limit.ranOut(pr, notRequested)
+	}
+	return err
+}
+
+func (wd *waited) unchanged(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
+	task, err := c.t.Task(ref)
+	if err != nil {
 		return err
+	}
+	if task.Closed {
+		return refuse("CLOSED", "%s was closed during the wait", ref)
+	}
+	if tracker.HasLabel(task, tracker.LabelNeedsDecision) {
+		return refuse("GATED", "%s carries %s — a human gate was raised during the wait", ref, tracker.LabelNeedsDecision)
+	}
+	current, err := recheckBase(c.t, pr)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !current.Open:
+		return refuse("NO_PR", "PR #%d is no longer open", pr.Number)
 	case current.HeadSHA != pr.HeadSHA:
 		return headMoved(pr, current)
 	case current.ChecksFailed:
 		return refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
 	case !current.ChecksOK:
-		return refuse("CHECKS_PENDING", "PR #%d has checks running again after they were green — not merged: run the verb again", pr.Number)
+		return refuse("CHECKS_PENDING", "PR #%d's checks were green and no longer all are — not merged: run the verb again", pr.Number)
 	}
-	return nil
+	fresh := *c
+	fresh.teams = nil
+	review := readReview(&fresh, current, o)
+	switch {
+	case review.refused != nil:
+		return review.refused
+	case !review.onHead && review.stale != nil:
+		return review.stale
+	case path.approved && !review.approved:
+		// The confirmation would stand in for it, and none was posted.
+		return refuse("NO_NONDOER_APPROVAL", "PR #%d's approval was withdrawn during the wait — run the verb again, so that the operator's confirmation is recorded in its place", pr.Number)
+	}
+	_, err = mergeGate(current.ReviewDecision, path.admin)
+	return err
 }
 
 func headMoved(watched, pr tracker.PR) error {
@@ -289,6 +350,7 @@ type commentWatch struct {
 	since time.Time // when the verb was called
 	known []string  // the URLs the first read returned
 	begun bool
+	own   []tracker.Comment // what the verb itself posted, or is about to
 }
 
 // read returns the first new comment by a person, nil when there is none. A
@@ -311,7 +373,7 @@ func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comm
 	}
 	since := cw.since.Truncate(time.Second) // GitHub's own precision
 	for i, c := range all {
-		if strings.HasSuffix(c.Author, "[bot]") {
+		if strings.HasSuffix(c.Author, "[bot]") || cw.isOwn(c) {
 			continue
 		}
 		if !slices.Contains(cw.known, c.URL) || !c.Created.Before(since) {
@@ -319,6 +381,14 @@ func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comm
 		}
 	}
 	return nil, nil
+}
+
+// isOwn recognises a comment the verb posted, by its author and its exact
+// text: posting one returns nothing to know it by.
+func (cw *commentWatch) isOwn(c tracker.Comment) bool {
+	return slices.ContainsFunc(cw.own, func(o tracker.Comment) bool {
+		return tracker.SameLogin(o.Author, c.Author) && strings.TrimSpace(o.Body) == strings.TrimSpace(c.Body)
+	})
 }
 
 // onlyChecksChanged reports whether nothing the other gates read off the
