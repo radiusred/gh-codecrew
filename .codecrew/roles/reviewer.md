@@ -36,9 +36,14 @@ an agent-gated merge into a self-approval.
    ```
    gh pr view <n> --json reviews,comments
    gh api --paginate 'repos/{owner}/{repo}/pulls/<n>/comments'
+   gh api --paginate 'repos/{owner}/{repo}/issues/<n>/timeline' \
+     --jq '.[] | select(.event == "review_dismissed") | {by: .actor.login, dismissed_review}'
    ```
 
-   The second prints the inline threads. An answer to a finding may be in
+   The second prints the inline threads. The third prints each dismissal:
+   which review, what it had said, and the reason, if one was given, which
+   nothing else shows. A dismissal does not settle a finding; its reason is
+   an answer like any other, for you to accept or not. An answer to a finding may be in
    either with nothing pushed, and the operator's request to review the
    whole PR again is a comment.
 
@@ -46,7 +51,7 @@ an agent-gated merge into a self-approval.
    under the same login as the author's own. Read the diff first, then the
    discussion, which shows whether an earlier round's findings are on it.
 2. The PR diff — before the PR description, so the code speaks first. In a
-   first round, read the discussion after it, with the same two commands.
+   first round, read the discussion after it, with the same commands.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
    — or, for the milestone record, the milestone issue (below).
 4. The milestone issue for the requirement definitions the task claims.
