@@ -209,7 +209,9 @@ A check takes a little while to show up after a push, usually under a
 minute. Run `task finish` straight away and it may still say `NO_CHECKS`,
 even though the workflow is there: it just hasn't reported yet. Wait for it
 (`gh pr checks` shows when it has) and run `task finish` again. With failing
-or pending checks it refuses too — that's the gate having teeth.
+or pending checks it refuses too — that's the gate having teeth. Once the
+review below is done, `task finish 2 --wait` saves you the second try: it
+waits for the checks and merges when they pass.
 
 The next refusal: no approving review from a non-author, and you can't
 approve your own PR. Solo still gets a review; it just isn't a GitHub

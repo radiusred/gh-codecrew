@@ -39,6 +39,7 @@ verbs:
   task start <ref>                           assign, verify plan, create linked branch
   task finish <ref> [--operator-confirm]     enforce gates, rebase-merge, close the adopted captures; deletes the head branch and tidies this clone
            [--bypass]                        (recorded admin merge when GitHub won't count the approval)
+           [--wait [--timeout D]]            (wait for running checks, 50m by default, then read every gate again and merge)
            [--dry-run]                       (print every gate and what it would do; write nothing)
   checkpoint <ref> --question "..."          raise a human gate (cc:needs-decision)
   role <name> [--login]                      who holds a role: app:<slug>, user:<login>, team:<org>/<slug>, or ~

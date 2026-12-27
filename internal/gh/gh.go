@@ -119,3 +119,15 @@ func Unreachable(err error) bool {
 	}
 	return false
 }
+
+// BadCredentials reports whether err is GitHub answering 401: the token is
+// wrong, revoked or expired. It is a narrower question than Unreachable,
+// for a caller that reads again after a transport failure and must not
+// after this one.
+func BadCredentials(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "Bad credentials") || strings.Contains(msg, "HTTP 401")
+}

@@ -454,6 +454,7 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 			pr.ChecksPending = true
 			pr.ChecksOK = false
 		default:
+			pr.ChecksFailed = true
 			pr.ChecksOK = false
 		}
 	}

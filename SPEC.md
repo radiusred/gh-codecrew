@@ -850,7 +850,13 @@ Three independent layers, attacking different failure modes:
    that is where a task's work lands. A check that reports
    `skipped` is a reported check — the platform's own fact, and what a
    docs-only path should produce (a job the committed workflow skips by
-   `if:`); `[skip ci]` produces no fact at all and is refused.
+   `if:`); `[skip ci]` produces no fact at all and is refused. Checks still
+   running refuse too (`refused[CHECKS_PENDING]`), unless the caller asks
+   the verb to wait for them, up to a limit. A wait relaxes no gate: every
+   other gate must pass before it starts, one failed check or a moved head
+   (`refused[HEAD_MOVED]`) ends it, and every gate is read again, on the
+   head whose checks were watched, before the merge. It never rebases or
+   pushes.
 2. **Independent review** — the reviewer role holder's approval required to
    merge when the seat routes to a distinct principal; any non-doer approval
    only when the role is operator-held. The approval must be on the pull
@@ -948,7 +954,7 @@ protocol minor is additive — new verbs, codes, records and contract text,
 with every pointer, layout and recorded comment the major accepted still
 valid — and its CLI reads an earlier minor's pointer as current (§5).
 
-**The refusal codes.** Forty-nine, and this table is the catalogue: a code
+**The refusal codes.** Fifty, and this table is the catalogue: a code
 absent from it is not one the protocol promises. Every row is raised as
 `refused[CODE]: detail` (§6), and every one of them exits `1`. "any verb"
 below means any verb that loads and validates the working repo's pointer —
@@ -965,7 +971,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `BAD_CREDENTIALS` | `identity token`, `identity webhook` | GitHub rejected the App JWT, or knows no App by the id it was signed as: the key and the id are not the same App's. |
 | `BOTH_LAYOUTS` | `migrate` | The 1.x and 2.0 layouts overlap, and neither file is migrate's to overwrite. |
 | `CHECKS_FAILING` | `task finish` | A CI check on the closing PR failed. |
-| `CHECKS_PENDING` | `task finish` | The closing PR's checks are still running. |
+| `CHECKS_PENDING` | `task finish` | The closing PR's checks are still running, or still were when `--wait` ran out of time. |
 | `CLOSED` | `task start`, `task finish` | The task issue is already closed. |
 | `CONTRACT_FORKED` | `roles sync` | A hub contract differs from the embedded one and from every release's text: it is the project's fork (§7), and the verb never overwrites one. Checked before anything is written; the detail also names a forked `.codecrew/AGENTS.md`. |
 | `CREW_BYPASS` | `task finish` | `--bypass` was given by a crew identity; the override is a human operator's act. |
@@ -977,6 +983,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `GATE_UNRECORDED` | `task finish` | A gate was raised and the label removed, but no `**Gate resolved:**` comment records the answer (§8). |
 | `GH_TOO_OLD` | any verb | The installed `gh` is below the floor the verbs need, checked up front rather than met inside a gate. |
 | `GH_UNREACHABLE` | any verb, `migrate`, `roles show`, `task new` | `gh` never reached GitHub — no route, no DNS, no credentials — named as itself and never folded into another condition. |
+| `HEAD_MOVED` | `task finish` | The pull request's head changed, or another pull request took its place, while `--wait` was waiting for its checks (§8). |
 | `HUB_UNREADABLE` | any verb in a spoke | The hub's pointer could not be fetched or parsed, so no role resolves; routing fails closed rather than degrade to `~` everywhere (§5). |
 | `IDENTITY_UNRESOLVED` | `migrate` | GitHub answered and the answer did not type a 1.0 identity: nothing, both a user and an App, or an organization. |
 | `IDENTITY_UNTYPED` | any verb | A routing row's `identity` names no kind of principal; the grammar is `~`, `app:`, `user:`, `team:` (§5). |

@@ -50,6 +50,11 @@ type AppCredentials struct {
 // turns the answer into its own condition.
 func Unreachable(err error) bool { return gh.Unreachable(err) }
 
+// BadCredentials reports whether err is GitHub rejecting the caller's
+// credentials — the one unreachable condition that no later read gets past,
+// which is what separates an expired token from a network that blinked.
+func BadCredentials(err error) bool { return gh.BadCredentials(err) }
+
 // CompareVersions orders two of the venue client's x.y.z versions
 // numerically: -1, 0 or 1.
 func CompareVersions(a, b string) int { return gh.CompareVersions(a, b) }

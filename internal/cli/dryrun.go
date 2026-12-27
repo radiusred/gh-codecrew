@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/radiusred/gh-codecrew/internal/tracker"
 )
 
 // plan is what a verb would do: its gates in the order the live verb
@@ -16,6 +19,10 @@ type plan struct {
 	notes   []string // lines the live verb prints on its way past the gates
 	actions []string
 	refusal error // the first refused gate — the dry run's exit status too
+	// task finish's own: the pull request the gates were read against, and
+	// whether --wait has checks to wait for before the plan can run.
+	pr      tracker.PR
+	waiting bool
 }
 
 type gateStatus int
@@ -24,6 +31,7 @@ const (
 	gateOK gateStatus = iota
 	gateRefused
 	gateUnreached // the live verb stops at a refusal; later gates are never asked
+	gateWaiting   // not settled yet, and the caller asked to wait for it; later gates are still asked
 	gateNA        // not applicable on this path (a flag not given, a role unrouted)
 )
 
@@ -52,6 +60,13 @@ func (p *plan) gate(name string, err error) bool {
 	}
 	p.gates = append(p.gates, gateResult{name: name, status: gateOK})
 	return true
+}
+
+// wait records a gate the verb would wait on instead of refusing. The walk
+// goes on: a gate that refuses anyway must do so before any waiting starts.
+func (p *plan) wait(name, why string) {
+	p.gates = append(p.gates, gateResult{name: name, status: gateWaiting, err: errors.New(why)})
+	p.waiting = true
 }
 
 func (p *plan) na(name string) { p.gates = append(p.gates, gateResult{name: name, status: gateNA}) }
@@ -95,6 +110,8 @@ func (p *plan) print(w io.Writer) {
 			fmt.Fprintf(w, "gate %s: ok\n", g.name)
 		case gateRefused:
 			fmt.Fprintf(w, "gate %s: %v\n", g.name, g.err)
+		case gateWaiting:
+			fmt.Fprintf(w, "gate %s: would wait — %v\n", g.name, g.err)
 		case gateUnreached:
 			fmt.Fprintf(w, "gate %s: not reached\n", g.name)
 		case gateNA:
