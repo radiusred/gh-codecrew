@@ -6,7 +6,26 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 
 ## [Unreleased]
 
-Nothing yet.
+### Review loops end, and the implementer probes guards before review
+
+- The reviewer contract said nothing about the second round onwards, so each
+  re-review was free to look at new ground and no round was ever the last. A
+  "Rounds" section now has the first round cover the whole pull request and
+  report everything at once, each finding marked blocking or non-blocking. A
+  later round requests changes only for an earlier blocking finding still
+  open, a defect in what was pushed since, a refusal the contract makes
+  mandatory, or a serious defect an earlier round missed; anything else is a
+  non-blocking note. A reviewer reads its seat's earlier reviews first. The
+  coordinator contract says a dispatch brief does not widen a later round:
+  only the operator reopens the whole pull request, in a comment on it (#450).
+- The implementer contract asks for a self-check before opening the pull
+  request and before pushing a fix: run what CI runs, and probe the guards
+  the change could affect, not only the ones it edits. The pull request body
+  says what was probed and what happened, in one line when no guard is
+  affected, and the reviewer contract treats that as a claim to test (#451).
+- SPEC §4, §7 and §8 and `docs/identities.md` say the same. This is protocol
+  2.2 text: no verb, flag or refusal code changes, and the protocol version
+  moves with the release. (#455)
 
 ## [2.1.1] — 2026-10-10
 
