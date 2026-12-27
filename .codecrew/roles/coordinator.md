@@ -132,7 +132,9 @@ read every seat's credentials through its own 401
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
   `NOT_OWNER` (#164, finding 58;
-  [#165](https://github.com/radiusred/gh-codecrew/issues/165)). The verb is
+  [#165](https://github.com/radiusred/gh-codecrew/issues/165)). Dispatch it
+  on the approval even while checks still run: the seat waits with `--wait`,
+  and you neither poll CI nor dispatch again when it ends. The verb is
   the only merge point for a task. A housekeeping PR (SPEC §4) has no task:
   dispatch the reviewer when it opens, as for any PR; changes requested
   saying it needs a task means opening one; approved (or, in pure solo,

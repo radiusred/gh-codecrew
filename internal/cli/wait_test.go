@@ -188,6 +188,59 @@ func TestWaitReadsEveryGateAgain(t *testing.T) {
 	wantRefused(t, f, err, "GATED")
 }
 
+// No gate reads an operator's request to review the pull request again, so a
+// person's comment posted during the wait hands the merge back to the caller.
+func TestWaitStopsForAPersonsComment(t *testing.T) {
+	for _, tc := range []struct {
+		author, code string
+	}{
+		{"davison", "PR_COMMENTED"},
+		{"codecov[bot]", ""},
+	} {
+		fakeClock(t)
+		f := runningFinish()
+		f.prComments = []tracker.Comment{{Author: "davison", URL: "https://github.com/o/r/pull/9#issuecomment-1"}}
+		f.onRead = func(n int) error {
+			if n == 3 {
+				setChecks(f, "green")
+				f.prComments = append(f.prComments, tracker.Comment{Author: tc.author, URL: "https://github.com/o/r/pull/9#issuecomment-2"})
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		if tc.code == "" {
+			if err != nil || len(f.merged) != 1 {
+				t.Errorf("%s: err %v, merged %v", tc.author, err, f.merged)
+			}
+			continue
+		}
+		wantRefused(t, f, err, tc.code)
+		if !strings.Contains(err.Error(), "#issuecomment-2") {
+			t.Errorf("the refusal does not link the new comment: %v", err)
+		}
+	}
+}
+
+// Comments that cannot be read are not taken for silence.
+func TestWaitNeedsThePullRequestsComments(t *testing.T) {
+	for name, at := range map[string]int{"before the wait": 1, "after it": 3} {
+		fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n == 3 {
+				setChecks(f, "green")
+			}
+			if n == at {
+				f.prCommentsErr = errors.New("HTTP 502")
+			}
+			return nil
+		}
+		if _, err := finishWaiting(f, crewRoles, finishOptions{}); err == nil || len(f.merged) != 0 {
+			t.Errorf("%s: err %v, merged %v", name, err, f.merged)
+		}
+	}
+}
+
 // A head that moves between the last read of the checks and the gates.
 func TestWaitRefusesAHeadThatMovesUnderTheLastRead(t *testing.T) {
 	fakeClock(t)

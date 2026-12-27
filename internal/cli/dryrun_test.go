@@ -21,6 +21,8 @@ type finishFake struct {
 	issues        map[int]tracker.Task // adopted captures, by number; anything else answers f.task
 	mergeSHA      string
 	comments      []tracker.Comment
+	prComments    []tracker.Comment // the pull request's own
+	prCommentsErr error
 	viewer        string
 	prs           []int
 	pr            tracker.PR
@@ -85,10 +87,15 @@ func (f *finishFake) CloseIssue(ref tracker.IssueRef, c string) error {
 	f.closedRefs[ref.Number] = true
 	return nil
 }
-func (f *finishFake) Comments(tracker.IssueRef) ([]tracker.Comment, error) { return f.comments, nil }
-func (f *finishFake) Viewer() (string, error)                              { return f.viewer, nil }
-func (f *finishFake) ClosingPRs(tracker.IssueRef, bool) ([]int, error)     { return f.prs, nil }
-func (f *finishFake) OpenPRs(string) ([]tracker.OpenPR, error)             { return f.open, f.openErr }
+func (f *finishFake) Comments(ref tracker.IssueRef) ([]tracker.Comment, error) {
+	if ref.Number == f.pr.Number {
+		return f.prComments, f.prCommentsErr
+	}
+	return f.comments, nil
+}
+func (f *finishFake) Viewer() (string, error)                          { return f.viewer, nil }
+func (f *finishFake) ClosingPRs(tracker.IssueRef, bool) ([]int, error) { return f.prs, nil }
+func (f *finishFake) OpenPRs(string) ([]tracker.OpenPR, error)         { return f.open, f.openErr }
 func (f *finishFake) PRInfo(string, int) (tracker.PR, error) {
 	f.prReads++
 	if f.onRead != nil {
