@@ -52,23 +52,23 @@ seat pointing at `~` is a complete one.
 roles:
   implementer:
     harness: claude-code
-    model: claude-opus-5-5
+    model: claude-opus-5-6
     identity: app:radiusred-cody
   reviewer:
     harness: codex
-    model: gpt-6.1-sol
+    model: gpt-6.2-sol
     identity: app:radiusred-checky
   qa:
     harness: codex
-    model: gpt-6.1-sol
+    model: gpt-6.2-sol
     identity: app:radiusred-testy
   doc-synthesizer:
     harness: claude-code
-    model: claude-sonnet-5-5
+    model: claude-sonnet-5-6
     identity: app:radiusred-wordy
   coordinator:
     harness: claude-code
-    model: claude-opus-5-5
+    model: claude-opus-5-6
     identity: app:radiusred-bossy
 ```
 
