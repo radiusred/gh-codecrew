@@ -213,12 +213,13 @@ Then, every run:
   another base branch at any time, check as well that the approval, or in pure
   solo the confirmation, still covers the diff
   ([SPEC §7, What an approval covers](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
-  and hand back if not; the verb does not read that either. Check it last,
-  right before you run the verb. Where the default branch can be force-pushed,
-  finish such a PR without `--wait`, once its checks have passed.
-- **Approved while checks still run? Let the verb wait.** `gh codecrew task
-  finish <n> --wait` merges when they pass and reads every gate again first;
-  do not poll and do not merge around it. Mint your token just before, since
+  and hand back if not; the verb does not read that either. For such a PR,
+  wait for its checks with `gh pr checks <n> --watch`, then compare, then run
+  plain `task finish` at once, never `--wait`.
+- **Approved while checks still run? Let the verb wait**, unless the PR was
+  ever given another base branch (above). `gh codecrew task finish <n> --wait`
+  merges when they pass and reads every gate again first; do not poll and do
+  not merge around it. Mint your token just before, since
   it lives an hour. The wait puts time between your reading of the comments
   and the merge, so a person's comment during it refuses `PR_COMMENTED`: read
   it as above, then run the verb again or hand back

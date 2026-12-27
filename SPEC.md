@@ -830,13 +830,11 @@ due. The name of the base branch is no guide, since a branch can be moved or
 made again. An approval that names no merge base, as a person's may, covers the
 PR only while it has never been given another base branch; after that, the
 reviewer approves again and names both. No verb checks the merge base, so the
-PR's author does, right before the merge or before `task finish --wait`. A PR
-moved to another base and back during that wait is not caught. On a default
-branch that only moves forward this brings in no commit the reviewer had not
-read, because the merge base can then only move along the PR's own commits
-towards its head; where that branch can be force-pushed, a PR that was ever
-given another base is finished without `--wait`. In pure solo the confirmation `task finish
---operator-confirm` posts names neither, and is given as it merges.
+PR's author does: a PR that was ever given another base branch is finished
+without `--wait`, once its checks have passed and right after that comparison.
+A PR first moved to another base and back while a wait already runs is not
+caught. In pure solo the confirmation `task finish --operator-confirm` posts
+names neither, and is given as it merges.
 
 **Reopening a PR.** The operator can ask for the whole PR to be reviewed
 again, on any head and after any verdict, in a comment on the PR. No verb
