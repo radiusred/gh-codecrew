@@ -23,7 +23,9 @@ type finishFake struct {
 	comments      []tracker.Comment
 	prComments    []tracker.Comment // the pull request's own
 	prCommentsErr error
+	onComments    func() // called before each read of the PR's comments answers
 	viewer        string
+	team          []string // the members of any team asked for
 	prs           []int
 	pr            tracker.PR
 	onRead        func(n int) error // called before each PRInfo answers, with its count: moves f.pr along
@@ -89,6 +91,9 @@ func (f *finishFake) CloseIssue(ref tracker.IssueRef, c string) error {
 }
 func (f *finishFake) Comments(ref tracker.IssueRef) ([]tracker.Comment, error) {
 	if ref.Number == f.pr.Number {
+		if f.onComments != nil {
+			f.onComments()
+		}
 		return f.prComments, f.prCommentsErr
 	}
 	return f.comments, nil
@@ -146,6 +151,7 @@ func (f *finishFake) DeleteBranch(_, b string) error {
 	f.writes = append(f.writes, "delete "+b)
 	return nil
 }
+func (f *finishFake) TeamMembers(string, string) ([]string, error) { return f.team, nil }
 func (f *finishFake) RepoInfo(string) (tracker.RepoInfo, error) {
 	return tracker.RepoInfo{DefaultBranch: cmp.Or(f.defaultBranch, "main")}, nil
 }
