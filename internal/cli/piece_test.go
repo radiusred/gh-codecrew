@@ -216,3 +216,63 @@ func TestCloseGathersThePartialPullRequestsRecords(t *testing.T) {
 		t.Errorf("summaries = %q", summaries)
 	}
 }
+
+// Without --wait too: what the gates passed is read again before the merge.
+func TestPieceIsReadAgainBeforeTheMerge(t *testing.T) {
+	f := pieceFinish()
+	f.onRead = func(n int) error {
+		if n == 2 {
+			f.text.Commits = append(f.text.Commits, "fix: b\n\nFixes #7")
+		}
+		return nil
+	}
+	_, err := runPiece(f, finishOptions{})
+	wantRefused(t, f, err, "PIECE_CLOSES_TASK")
+}
+
+// A push during the gates' read that also adds a closing keyword is a push
+// first, for a partial pull request as for any.
+func TestPieceNamesAPushFirst(t *testing.T) {
+	fakeClock(t)
+	f := pieceFinish()
+	setChecks(f, "running")
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 4 {
+			f.pr.HeadSHA, f.text.Body = "def", "Closes #7"
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{piece: 9})
+	wantRefused(t, f, err, "HEAD_MOVED")
+}
+
+// Every refusal of the last look holds for a partial pull request: it takes
+// the same path to the merge.
+func TestPieceHeedsTheLastLook(t *testing.T) {
+	for code, change := range map[string]func(*finishFake){
+		"CHECKS_FAILING":   func(f *finishFake) { setChecks(f, "failed") },
+		"WRONG_BASE":       func(f *finishFake) { f.pr.BaseRef = "other" },
+		"NO_HOLDER_REVIEW": func(f *finishFake) { f.pr.ApprovedBy = nil },
+		"PR_COMMENTED": func(f *finishFake) {
+			f.prComments = []tracker.Comment{{Author: "davison", URL: "u"}}
+		},
+	} {
+		fakeClock(t)
+		f := pieceFinish()
+		setChecks(f, "running")
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == 5 {
+				change(f)
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{piece: 9})
+		wantRefused(t, f, err, code)
+	}
+}
