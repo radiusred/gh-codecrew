@@ -785,14 +785,17 @@ reads that comment, so the contracts hold it, and they all use these terms:
   when it links the comment: the reviewer role holder's approval or changes
   request; where the seat is operator-held and someone else is the author, a
   non-author human's; in pure solo, the comment the model review's findings
-  land as, or the operator's confirmation where no model review ran. Any
-  other review or comment leaves it unmet, whatever it links.
+  land as, or, where no model review ran, a comment the operator posts once
+  they have reviewed the PR again. Any other review or comment leaves it
+  unmet, whatever it links.
 - Until it is met, one round is due and nothing merges.
 - Once it is met, the merge needs an approval that is not older than the
-  review that met it: that review itself when it approves, a later round's
-  when it requested changes, and in pure solo the operator's confirmation,
-  given after the findings. An approval or confirmation from before the
-  operator's comment never counts again.
+  review that met it: that review itself when it approves, or a later round's
+  when it requested changes. In pure solo it is the operator's confirmation,
+  given after the comment that met the request: `task finish
+  --operator-confirm` posts it as it merges, and it needs no link of its own.
+  An approval or confirmation from before the operator's request never counts
+  again.
 
 **Local extensions.** A project's own instructions for a role — house style,
 local conventions, what its orchestrator injects — go in
