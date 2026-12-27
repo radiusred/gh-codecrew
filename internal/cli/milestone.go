@@ -407,9 +407,14 @@ func planClose(c *ctx, n int, dryRun bool, w io.Writer) (*plan, func(io.Writer) 
 	}
 
 	// Gather Decision/Deviation raw material for the doc-synthesizer.
-	records, summaries, err := gatherRecords(c, milestone)
+	records, summaries, notes, err := gatherRecords(c, milestone)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !dryRun {
+		for _, note := range notes {
+			fmt.Fprintln(w, note)
+		}
 	}
 
 	// Gate 5: the synthesized milestone document is merged.
@@ -430,7 +435,13 @@ func planClose(c *ctx, n int, dryRun bool, w io.Writer) (*plan, func(io.Writer) 
 		}
 		e = docMissing(n, c.hub)
 	}
-	if !p.gate("milestone document", e) {
+	ok := p.gate("milestone document", e)
+	if dryRun {
+		for _, note := range notes {
+			p.note(note)
+		}
+	}
+	if !ok {
 		return p.stop(closeGates), nil, nil
 	}
 
@@ -500,34 +511,33 @@ func planClose(c *ctx, n int, dryRun bool, w io.Writer) (*plan, func(io.Writer) 
 // gatherRecords collects Decision/Deviation records from the milestone
 // issue, every task issue in the milestone and each task's PRs (open and
 // closed, the merged partial ones included), and lists each task's PRs so
-// the doc-synthesizer has the summary pointers without another walk. PR bodies are never gathered (SPEC §4).
-func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, error) {
-	var records []tracker.Record
-	var summaries []string
+// the doc-synthesizer has the summary pointers without another walk. notes
+// say which recorded partial pull requests were left out, and why. PR bodies are never gathered (SPEC §4).
+func gatherRecords(c *ctx, m *tracker.Milestone) (records []tracker.Record, summaries, notes []string, err error) {
 	// The milestone issue's own records first: a requirement struck by
 	// decision, and a requirement question answered at a gate raised
 	// there, are recorded on the milestone issue, and the record's
 	// requirement table has to see them (M18-R4).
 	own, err := c.t.Comments(m.Ref)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	records = append(records, tracker.ExtractRecords(m.Ref, own)...)
 	for _, ref := range m.Tasks {
 		comments, err := c.t.Comments(ref)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		records = append(records, tracker.ExtractRecords(ref, comments)...)
 		prs, err := c.t.ClosingPRs(ref, true)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// A partial pull request closes nothing, so the task's own trail is
 		// what names it (SPEC §4).
-		pieces, notes, err := mergedPieces(c.t, comments, ref, prs)
+		pieces, left, err := mergedPieces(c.t, comments, ref, prs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		prs = append(pieces, prs...)
 		var prRefs []string
@@ -535,7 +545,7 @@ func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, er
 			prRef := tracker.IssueRef{Repo: ref.Repo, Number: num}
 			prComments, err := c.t.Comments(prRef)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			records = append(records, tracker.ExtractRecords(prRef, prComments)...)
 			prRefs = append(prRefs, prRef.String())
@@ -545,9 +555,9 @@ func gatherRecords(c *ctx, m *tracker.Milestone) ([]tracker.Record, []string, er
 		} else {
 			summaries = append(summaries, fmt.Sprintf("%s: no PR", ref))
 		}
-		summaries = append(summaries, notes...)
+		notes = append(notes, left...)
 	}
-	return records, summaries, nil
+	return records, summaries, notes, nil
 }
 
 // mergedPieces lists the partial pull requests a task's comments record,
