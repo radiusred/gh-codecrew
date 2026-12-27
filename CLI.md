@@ -768,8 +768,9 @@ closing keyword on a pull request into another branch, so when it reports
 none that closes the task the verb looks for an open one whose body says it
 does, to refuse it for its base rather than report none. The base is read
 again just before the merge, because GitHub's merge request can name the head
-it expects and not the base: one changed between that read and GitHub's merge
-is not caught. The merge is a request GitHub decides: the verb asks GitHub's
+it expects and not the base. It must still be the default branch and the
+branch the gates read; one changed between that read and GitHub's merge is
+not caught. The merge is a request GitHub decides: the verb asks GitHub's
 merge endpoint (`PUT /repos/{owner}/{repo}/pulls/{n}/merge`, rebase, pinned
 to the head commit the gates read), so a ruleset bypass the caller holds is
 honoured, and anything GitHub refuses — a rule the caller cannot bypass, a
@@ -857,7 +858,8 @@ removed with no `**Gate resolved:**` comment answering it.
 [`NOT_OWNER`](SPEC.md#10-the-cli) — the caller is not the seat that started
 the task, or nothing records a start. [`NO_PR`](SPEC.md#10-the-cli) — no open
 pull request closes the task. [`WRONG_BASE`](SPEC.md#10-the-cli) — it merges
-into a branch other than the repository's default branch.
+into a branch other than the repository's default branch, or its base changed
+after the gates read it.
 [`NO_CHECKS_PERMISSION`](SPEC.md#10-the-cli) — the caller's installation
 token cannot read the pull request's checks at all.
 [`NO_CHECKS`](SPEC.md#10-the-cli) — the pull request reports no checks; a

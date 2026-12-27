@@ -1000,10 +1000,13 @@ func wrongBase(t tracker.Tracker, repo string, number int, base string) (refused
 	if base == info.DefaultBranch {
 		return nil, nil
 	}
-	return refuse("WRONG_BASE", "PR #%d merges into %q, not %s's default branch %q — a task lands on the default branch: change the base (gh pr edit %d --repo %s --base %s), then have the PR reviewed against it", number, base, repo, info.DefaultBranch, number, repo, info.DefaultBranch), nil
+	return refuse("WRONG_BASE", "PR #%d merges into %q, not %s's default branch %q — a task lands on the default branch: change the base (gh pr edit %d --repo %s --base %s), then have the PR reviewed against it", number, base, repo, info.DefaultBranch, number, repo, shellQuote(info.DefaultBranch)), nil
 }
 
-// recheckBase reads the PR's base again just before the merge.
+// recheckBase reads the PR's base again just before the merge, pr being what
+// the gates read. The base must still be the default branch and still be the
+// branch they read: when the default branch and the PR move together, the new
+// base is the default one and nothing has looked at its diff, checks or rules.
 func recheckBase(t tracker.Tracker, pr tracker.PR) error {
 	current, err := t.PRInfo(pr.Repo, pr.Number)
 	if err != nil {
@@ -1012,6 +1015,9 @@ func recheckBase(t tracker.Tracker, pr tracker.PR) error {
 	refused, err := wrongBase(t, pr.Repo, pr.Number, current.BaseRef)
 	if err != nil {
 		return err
+	}
+	if refused == nil && current.BaseRef != pr.BaseRef {
+		return refuse("WRONG_BASE", "PR #%d now merges into %q, and the gates read it against %q — not merged: run the verb again, so that they are read against the new base", pr.Number, current.BaseRef, pr.BaseRef)
 	}
 	return refused
 }

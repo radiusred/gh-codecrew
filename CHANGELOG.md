@@ -44,7 +44,7 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 - It did not read the pull request's base either, so one into another branch
   passed every gate. It now refuses `WRONG_BASE` unless the base is the
   repository's default branch, and reads the base again just before the
-  merge.
+  merge, when it must still be the one the gates read.
 - `--dry-run` shows both as gates of their own. SPEC §8 and §10 carry the
   rules and the two codes. (#465)
 
