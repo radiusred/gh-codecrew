@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestFinishRefusesAnotherBase(t *testing.T) {
 	f := cleanFinish()
 	f.pr.BaseRef = "release/1"
 	r := finishRefusal(t, f, crewRoles, false, false)
-	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, `"release/1"`) || !strings.Contains(r.Detail, "gh pr edit 9 --base main") {
+	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, `"release/1"`) || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base main") {
 		t.Errorf("refusal = %v", r)
 	}
 	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
@@ -118,5 +119,87 @@ func TestFinishRefusesAnotherBase(t *testing.T) {
 	f.viewer = "davison"
 	if r := finishRefusal(t, f, crewRoles, true, true); r.Code != "WRONG_BASE" {
 		t.Errorf("--bypass: %v", r)
+	}
+}
+
+// A real PR into another branch: GitHub reads no closing keyword on it, so
+// the task has no closing PR to find. It is named for what it is instead of
+// reported absent — from its body, which merges nothing.
+func TestFinishNamesAClosingPRGitHubIgnoresForItsBase(t *testing.T) {
+	f := cleanFinish()
+	f.prs = nil
+	f.open = []tracker.OpenPR{
+		{Number: 3, BaseRef: "release/1", Body: "Closes #70"},
+		{Number: 9, BaseRef: "release/1", Body: "Closes #7"},
+	}
+	r := finishRefusal(t, f, crewRoles, false, false)
+	if r.Code != "WRONG_BASE" || !strings.Contains(r.Detail, "gh pr edit 9 --repo o/r --base main") {
+		t.Errorf("refusal = %v", r)
+	}
+	p, _, _ := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	if l := gateLine(p, "base branch"); !strings.Contains(l, "refused[WRONG_BASE]") {
+		t.Errorf("base branch: %q", l)
+	}
+	if l := gateLine(p, "CI checks"); !strings.HasSuffix(l, ": not reached") {
+		t.Errorf("CI checks: %q", l)
+	}
+
+	// The body alone never merges: into the default branch, what GitHub
+	// does not list as closing the task is no closing PR.
+	f.open[1].BaseRef = "main"
+	if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "NO_PR" {
+		t.Errorf("a body GitHub does not read as closing: %v", r)
+	}
+	f.openErr = errors.New("HTTP 502")
+	if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "NO_PR" {
+		t.Errorf("an unreadable listing: %v", r)
+	}
+}
+
+// The merge request is pinned to a head and cannot be pinned to a base, so a
+// PR retargeted after the gates read it, its head unchanged, is caught by a
+// read just before the merge — on both merge paths, before anything is
+// written, and again after the comments that come first.
+func TestFinishRefusesARetargetAfterTheGates(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		bypass     bool
+		retargetAt int // the PRInfo read that first shows the new base
+		wrote      int
+	}{
+		{"the ordinary merge", false, 2, 0},
+		{"the bypass merge", true, 2, 0},
+		{"while the bypass comments post", true, 3, 2},
+	} {
+		f := cleanFinish()
+		if tc.bypass {
+			f.viewer, f.pr.ReviewDecision = "davison", "REVIEW_REQUIRED"
+		}
+		f.onRead = func(n int) error {
+			if n == tc.retargetAt {
+				f.pr.BaseRef = "release/1"
+			}
+			return nil
+		}
+		p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, tc.bypass)
+		if err != nil || p.refusal != nil {
+			t.Fatalf("%s: err %v refusal %v", tc.name, err, p.refusal)
+		}
+		var r refusal
+		if err := run(&bytes.Buffer{}); !errors.As(err, &r) || r.Code != "WRONG_BASE" {
+			t.Errorf("%s: err = %v, want WRONG_BASE", tc.name, err)
+		}
+		if len(f.merged) != 0 || len(f.writes) != tc.wrote {
+			t.Errorf("%s: merges %v, writes %v", tc.name, f.merged, f.writes)
+		}
+	}
+}
+
+// An approval GitHub ties to no commit cannot be shown to be on the head.
+func TestFinishNamesAnApprovalWithNoCommit(t *testing.T) {
+	f := staleHead()
+	f.pr.StaleApprovals[0].Commit = ""
+	if r := finishRefusal(t, f, crewRoles, false, false); r.Code != "APPROVAL_STALE" || !strings.Contains(r.Detail, "names no commit, and its head is now abc") {
+		t.Errorf("refusal = %v", r)
 	}
 }

@@ -717,3 +717,44 @@ func TestPRInfoSortsApprovalsByHead(t *testing.T) {
 		}
 	}
 }
+
+func TestSaysItCloses(t *testing.T) {
+	task := IssueRef{Repo: "o/r", Number: 12}
+	for body, want := range map[string]bool{
+		"Closes #12":                           true,
+		"this fixes: #12 too":                  true,
+		"RESOLVED o/r#12":                      true,
+		"Fix https://github.com/o/r/issues/12": true,
+		"Intro.\r\n\r\nCloses #12\r\n":         true,
+		"fix: the parser (#12)":                false,
+		"closes #123":                          false,
+		"closes other/repo#12":                 false,
+		"encloses #12":                         false,
+		"Part of #12":                          false,
+		"`Closes #12`":                         false,
+	} {
+		if got := SaysItCloses(body, task); got != want {
+			t.Errorf("SaysItCloses(%q) = %v, want %v", body, got, want)
+		}
+	}
+}
+
+// The listing is walked whole: the PR being looked for may be the oldest.
+func TestOpenPRsPaginates(t *testing.T) {
+	items := make([]string, 101)
+	for i := range items {
+		items[i] = fmt.Sprintf(`{"number":%d,"body":null,"base":{"ref":"main"}}`, i+1)
+	}
+	items[100] = `{"number":101,"body":"Closes #7","base":{"ref":"release/1"}}`
+	calls := pagingGH(t, items)
+	prs, err := GitHub{}.OpenPRs("o/r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prs) != 101 || prs[100] != (OpenPR{Number: 101, BaseRef: "release/1", Body: "Closes #7"}) {
+		t.Errorf("%d PRs, last %+v", len(prs), prs[len(prs)-1])
+	}
+	if line := strings.Join((*calls)[0], " "); !strings.Contains(line, "repos/o/r/pulls?state=open") {
+		t.Errorf("call = %q", line)
+	}
+}

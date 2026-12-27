@@ -500,6 +500,14 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	}
 	e = nil
 	if len(prs) == 0 {
+		// GitHub reads no closing keyword on a PR into another branch, so
+		// one that closes the task in its author's words is looked for
+		// before the answer is that there is none.
+		if elsewhere := closesFromAnotherBase(c.t, ref); elsewhere != nil {
+			p.gate("closing PR", nil)
+			p.gate("base branch", elsewhere)
+			return p.stop(finishGates), nil, nil
+		}
 		e = refuse("NO_PR", "no open PR closes %s", ref)
 	}
 	if !p.gate("closing PR", e) {
@@ -513,13 +521,8 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	// branch the task branch was cut from, the one milestone close compares
 	// against, and the one whose rules and review the gates below stand for
 	// (M25-R5).
-	info, err := c.t.RepoInfo(pr.Repo)
-	if err != nil {
+	if e, err = wrongBase(c.t, pr.Repo, pr.Number, pr.BaseRef); err != nil {
 		return nil, nil, err
-	}
-	e = nil
-	if pr.BaseRef != info.DefaultBranch {
-		e = refuse("WRONG_BASE", "PR #%d merges into %q, not %s's default branch %q — a task lands on the default branch: change the base (gh pr edit %d --base %s), then have the PR reviewed against it", pr.Number, pr.BaseRef, pr.Repo, info.DefaultBranch, pr.Number, info.DefaultBranch)
 	}
 	if !p.gate("base branch", e) {
 		return p.stop(finishGates), nil, nil
@@ -578,7 +581,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	case confirmed:
 		p.na("approval on the current head")
 	default:
-		p.gate("approval on the current head", refuse("APPROVAL_STALE", "PR #%d's approval by @%s is on %s, and its head is now %s — what was pushed since is unreviewed: send the PR back to the reviewer for an approval of the current head", pr.Number, stale.Login, shortSHA(stale.Commit), shortSHA(pr.HeadSHA)))
+		p.gate("approval on the current head", approvalStale(pr, stale))
 		return p.stop(finishGates), nil, nil
 	}
 	approved := anyLogin(pr.ApprovedBy, nonAuthor)
@@ -731,8 +734,20 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 		for _, n := range notes {
 			fmt.Fprintln(w, n)
 		}
+		// The merge request can be pinned to a head and not to a base: GitHub
+		// merges into whatever the base is when it is asked. So the base is
+		// read again before anything is written, and once more when comments
+		// came between that read and the merge.
+		if err := recheckBase(c.t, pr); err != nil {
+			return err
+		}
 		for _, m := range posts {
 			if err := c.t.Comment(prRef, m); err != nil {
+				return err
+			}
+		}
+		if len(posts) > 0 {
+			if err := recheckBase(c.t, pr); err != nil {
 				return err
 			}
 		}
@@ -961,6 +976,64 @@ func staleApproval(pr tracker.PR, counts func(login string) bool) (tracker.Appro
 		}
 	}
 	return tracker.Approval{}, false
+}
+
+// approvalStale is the refusal for an approval that is not known to be on
+// the head.
+func approvalStale(pr tracker.PR, a tracker.Approval) error {
+	on := "is on " + shortSHA(a.Commit)
+	if a.Commit == "" {
+		on = "names no commit"
+	}
+	return refuse("APPROVAL_STALE", "PR #%d's approval by @%s %s, and its head is now %s — an approval counts for the commit it was given on: send the PR back to the reviewer for an approval of the current head", pr.Number, a.Login, on, shortSHA(pr.HeadSHA))
+}
+
+// wrongBase is the refusal for a PR whose base is not its repo's default
+// branch, nil when it is; the second return is a read that failed. The
+// command it names carries the repo, because the verb may be run from
+// another one of the project's, where the same number is another PR.
+func wrongBase(t tracker.Tracker, repo string, number int, base string) (refused, err error) {
+	info, err := t.RepoInfo(repo)
+	if err != nil {
+		return nil, err
+	}
+	if base == info.DefaultBranch {
+		return nil, nil
+	}
+	return refuse("WRONG_BASE", "PR #%d merges into %q, not %s's default branch %q — a task lands on the default branch: change the base (gh pr edit %d --repo %s --base %s), then have the PR reviewed against it", number, base, repo, info.DefaultBranch, number, repo, info.DefaultBranch), nil
+}
+
+// recheckBase reads the PR's base again just before the merge.
+func recheckBase(t tracker.Tracker, pr tracker.PR) error {
+	current, err := t.PRInfo(pr.Repo, pr.Number)
+	if err != nil {
+		return err
+	}
+	refused, err := wrongBase(t, pr.Repo, pr.Number, current.BaseRef)
+	if err != nil {
+		return err
+	}
+	return refused
+}
+
+// closesFromAnotherBase finds an open PR whose body says it closes the task
+// and whose base is not the default branch, and returns the refusal for it.
+// It only explains a finish that is already refused, so a listing it cannot
+// read leaves the refusal as NO_PR.
+func closesFromAnotherBase(t tracker.Tracker, task tracker.IssueRef) error {
+	prs, err := t.OpenPRs(task.Repo)
+	if err != nil {
+		return nil
+	}
+	for _, pr := range prs {
+		if !tracker.SaysItCloses(pr.Body, task) {
+			continue
+		}
+		if refused, err := wrongBase(t, task.Repo, pr.Number, pr.BaseRef); err == nil && refused != nil {
+			return refused
+		}
+	}
+	return nil
 }
 
 // splitLeadingRef pulls a leading positional ref off the args so verbs

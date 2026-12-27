@@ -763,7 +763,13 @@ head; and GitHub's own required-review rule counts the
 approval. An approval given before a later push does not count, whether or
 not the repository has a rule that dismisses it. `--operator-confirm`, where
 the solo tier allows it, answers for the current head and needs no approval
-on it; `--bypass` waives neither the base nor the head. The merge is a request GitHub decides: the verb asks GitHub's
+on it; `--bypass` waives neither the base nor the head. GitHub reads no
+closing keyword on a pull request into another branch, so when it reports
+none that closes the task the verb looks for an open one whose body says it
+does, to refuse it for its base rather than report none. The base is read
+again just before the merge, because GitHub's merge request can name the head
+it expects and not the base: one changed between that read and GitHub's merge
+is not caught. The merge is a request GitHub decides: the verb asks GitHub's
 merge endpoint (`PUT /repos/{owner}/{repo}/pulls/{n}/merge`, rebase, pinned
 to the head commit the gates read), so a ruleset bypass the caller holds is
 honoured, and anything GitHub refuses — a rule the caller cannot bypass, a
@@ -811,8 +817,8 @@ it, and deletes the local task branch. Nothing after the merge refuses.
 | `--dry-run` | none | off | Prints every gate in order — ok, refused with its code, not reached, not applicable — then the comments, merge, adopted captures, head deletion and local cleanup it would perform; writes nothing, the clone included; exits with the first refusal's code. |
 
 **Reads.** The pointer and, from a spoke, the hub's routing table; the task
-issue, its labels and comments; the pull requests that close it, their
-checks, reviews and the commit each was made on, review decision, base
+issue, its labels and comments; the pull requests that close it or, where
+none does, the repository's open ones; their checks, reviews and the commit each was made on, review decision, base
 branch and merge state; the repository's default branch; the closing
 references GitHub parsed from the pull request body; the rules in force on
 the base branch (`GET /repos/{owner}/{repo}/rules/branches/{branch}`) and

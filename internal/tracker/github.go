@@ -352,6 +352,24 @@ query($owner: String!, $repo: String!, $num: Int!) {
 	return refs, nil
 }
 
+func (GitHub) OpenPRs(repo string) ([]OpenPR, error) {
+	var items []struct {
+		Number int    `json:"number"`
+		Body   string `json:"body"`
+		Base   struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
+	}
+	if err := gh.JSON(&items, "api", "--paginate", fmt.Sprintf("repos/%s/pulls?state=open&per_page=100", repo)); err != nil {
+		return nil, err
+	}
+	prs := make([]OpenPR, 0, len(items))
+	for _, it := range items {
+		prs = append(prs, OpenPR{Number: it.Number, BaseRef: it.Base.Ref, Body: it.Body})
+	}
+	return prs, nil
+}
+
 func (GitHub) PRInfo(repo string, number int) (PR, error) {
 	var view struct {
 		State          string `json:"state"`
