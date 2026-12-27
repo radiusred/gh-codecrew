@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/radiusred/gh-codecrew/internal/config"
 	"github.com/radiusred/gh-codecrew/internal/gh"
@@ -445,6 +447,122 @@ func TestPieceGateReadsWhatGitHubRenders(t *testing.T) {
 		errors.As(refused, &r)
 		if r.Code != want {
 			t.Errorf("%s: %q: %v, want %q", tc.Name, tc.Markdown, refused, want)
+		}
+	}
+}
+
+// readsGitHub is the fake with what is written on the pull request read as
+// the verb reads it from GitHub, so that a test covers the reader and what
+// the verb makes of it together.
+type readsGitHub struct{ *finishFake }
+
+func (r readsGitHub) Discussion(pr tracker.IssueRef) ([]tracker.Comment, error) {
+	return tracker.GitHub{}.Discussion(pr)
+}
+func (r readsGitHub) PRText(repo string, n int) (tracker.PRText, error) {
+	return tracker.GitHub{}.PRText(repo, n)
+}
+
+// answerGH answers each gh call with what reply returns for its arguments,
+// joined by spaces.
+func answerGH(t *testing.T, reply func(line string) string) {
+	t.Helper()
+	orig := gh.Command
+	t.Cleanup(func() { gh.Command = orig })
+	gh.Command = func(_ string, args ...string) *exec.Cmd {
+		return exec.Command("printf", "%s", reply(strings.Join(args, " ")))
+	}
+}
+
+// A person's old approval, on the second page of the reviews, that was edited
+// after the call: the first read already has the new text, and only the time
+// of the edit tells it from what the caller has read.
+func TestWaitSeesAnEditedApprovalOnTheSecondPage(t *testing.T) {
+	const url = "https://github.com/o/r/pull/9#pullrequestreview-2"
+	for name, tc := range map[string]struct {
+		edited time.Duration // from the call
+		code   string
+	}{
+		"edited after the call":  {time.Second, "PR_COMMENTED"},
+		"edited before the call": {-time.Minute, ""},
+	} {
+		fakeClock(t)
+		page := func(url, body, edited string, more bool) string {
+			return fmt.Sprintf(`{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[{"state":"APPROVED","body":%q,"url":%q,"submittedAt":"2025-12-01T00:00:00Z","lastEditedAt":%s,"author":{"__typename":"User","login":"davison"}}],"pageInfo":{"hasNextPage":%v,"endCursor":"two"}}}}}}`, body, url, edited, more)
+		}
+		second := page(url, "Please reopen this PR for a full review.", `"`+now().Add(tc.edited).Format(time.RFC3339)+`"`, false)
+		answerGH(t, func(line string) string {
+			switch {
+			case strings.HasSuffix(line, "after=two"):
+				return second
+			case strings.HasPrefix(line, "api graphql"):
+				return page("https://github.com/o/r/pull/9#pullrequestreview-1", "Good.", "null", true)
+			}
+			return "[]"
+		})
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			return nil
+		}
+		c := finishCtx(f, crewRoles)
+		c.t = readsGitHub{f}
+		err := runTaskFinish(c, io.Discard, f.task.Ref, finishOptions{wait: true, timeout: defaultWaitTimeout}, false)
+		t.Log(name)
+		if tc.code == "" {
+			if err != nil || len(f.merged) != 1 {
+				t.Errorf("err %v, merged %v", err, f.merged)
+			}
+			continue
+		}
+		wantRefused(t, f, err, tc.code)
+		if err == nil || !strings.Contains(err.Error(), url) {
+			t.Errorf("the refusal does not link the review: %v", err)
+		}
+		if f.prReads != 1 {
+			t.Errorf("%d reads of the pull request, want the gates' one: the refusal came after a poll", f.prReads)
+		}
+	}
+}
+
+// The link of a partial pull request can be changed to lead to another issue
+// with its label, the head, the base and the checks as they were. The gate is
+// asked again before the merge, without --wait too, and on what is there then.
+func TestPieceFollowsTheLinkAgainBeforeTheMerge(t *testing.T) {
+	for name, tc := range map[string]struct {
+		last int // the issue the link leads to at the last read
+		code string
+	}{
+		"to another issue": {13, "PIECE_UNLINKED"},
+		"unchanged":        {7, ""},
+	} {
+		bodies := 0
+		answerGH(t, func(line string) string {
+			if strings.Contains(line, "/commits") {
+				return `[{"commit":{"message":"feat: a part (#7)"}}]`
+			}
+			bodies++
+			to := 7
+			if bodies > 1 {
+				to = tc.last
+			}
+			address := fmt.Sprintf("https://github.com/o/r/issues/%d", to)
+			return fmt.Sprintf(`{"commits":1,"body":"Part of [#7](%s)","body_html":"<p>Part of <a href=\"%s\">#7</a></p>"}`, address, address)
+		})
+		f := pieceFinish()
+		c := finishCtx(f, crewRoles)
+		c.t = readsGitHub{f}
+		err := runTaskFinish(c, io.Discard, f.task.Ref, finishOptions{piece: 9}, false)
+		t.Log(name)
+		if bodies != 2 {
+			t.Errorf("%d reads of the body, want the gate's and the last", bodies)
+		}
+		if tc.code != "" {
+			wantRefused(t, f, err, tc.code)
+		} else if err != nil || len(f.merged) != 1 {
+			t.Errorf("err %v, merged %v", err, f.merged)
 		}
 	}
 }
