@@ -763,7 +763,8 @@ App creation). v1 roles:
   (`--requirement`) and tasks, dispatches the four crew seats by the routing
   table, owns the review loop in both directions (reviewer on a PR,
   implementer on changes requested, the reviewer again once the findings are
-  fixed or answered, the task's owner on approval) with a brief that never
+  fixed or answered or the operator reopens the whole PR, the task's owner on
+  approval) with a brief that never
   widens a later round, raises
   the gates only a human can answer, and drives `milestone evidence` and
   `milestone close`. It never writes code, reviews, QA verdicts or merges; its
