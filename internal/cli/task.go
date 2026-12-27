@@ -814,7 +814,9 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			p.would("skip %s: already closed (adopted)", it.Ref)
 		}
 	}
-	if pr.HeadRef != "" {
+	if keptHead(pr) {
+		p.would("leave head %s: it is in a fork", pr.HeadRef)
+	} else if pr.HeadRef != "" {
 		p.would("delete head %s", pr.HeadRef)
 	}
 	// The clone the verb runs in is the other half of the branch's life:
@@ -831,19 +833,16 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 			fmt.Fprintln(w, n)
 		}
 		// The merge request can be pinned to a head and not to a base: GitHub
-		// merges into whatever the base is when it is asked. So the base is
-		// read again before anything is written, and once more when comments
-		// came between that read and the merge. A finish that waited reads
-		// more there (waited.lastLook).
+		// merges into whatever the base is when it is asked, on whatever is
+		// left of the approval. So what the gates read is read again before
+		// anything is written, and once more when comments came between that
+		// read and the merge. A finish that waited is held to its limit there,
+		// and reads what people wrote meanwhile (waited.lastLook).
 		look := func() error {
 			if o.waited != nil {
 				return o.waited.lastLook(c, ref, pr, o, planned)
 			}
-			current, err := recheckBase(c.t, pr)
-			if err == nil && o.piece != 0 {
-				err = pieceUnchanged(c.t, ref, current)
-			}
-			return err
+			return stillPasses(c, ref, pr, o, planned)
 		}
 		if err := look(); err != nil {
 			return err

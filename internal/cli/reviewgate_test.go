@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,6 +192,86 @@ func TestFinishRefusesARetargetAfterTheGates(t *testing.T) {
 		}
 		if len(f.merged) != 0 || len(f.writes) != tc.wrote {
 			t.Errorf("%s: merges %v, writes %v", tc.name, f.merged, f.writes)
+		}
+	}
+}
+
+// A finish that does not wait reads again before the merge everything the
+// merge request is not pinned to, on both merge paths, and once more after
+// its own comments.
+func TestFinishReadsTheGatesAgainBeforeTheMerge(t *testing.T) {
+	for name, tc := range map[string]struct {
+		code   string
+		change func(*finishFake)
+	}{
+		"approval gone stale, same head": {"APPROVAL_STALE", func(f *finishFake) {
+			f.pr.ApprovedBy, f.pr.StaleApprovals = nil, []tracker.Approval{{Login: "myorg-reviewy[bot]", Commit: "bbbbbbb"}}
+		}},
+		"approval withdrawn":       {"NO_HOLDER_REVIEW", func(f *finishFake) { f.pr.ApprovedBy = nil }},
+		"GitHub stops counting it": {"REVIEW_NOT_COUNTED", func(f *finishFake) { f.pr.ReviewDecision = "REVIEW_REQUIRED" }},
+		"the head moved":           {"HEAD_MOVED", func(f *finishFake) { f.pr.HeadSHA = "def" }},
+		"the PR was closed":        {"NO_PR", func(f *finishFake) { f.pr.Open = false }},
+		"a check failed":           {"CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed") }},
+		"a check runs again":       {"CHECKS_PENDING", func(f *finishFake) { setChecks(f, "running") }},
+		"a gate was raised":        {"GATED", func(f *finishFake) { f.task.Labels = append(f.task.Labels, tracker.LabelNeedsDecision) }},
+		"the task was closed":      {"CLOSED", func(f *finishFake) { f.task.Closed = true }},
+	} {
+		for _, at := range []struct {
+			bypass      bool
+			read, wrote int
+		}{{false, 2, 0}, {true, 2, 0}, {true, 3, 2}} {
+			if at.bypass && tc.code == "REVIEW_NOT_COUNTED" {
+				continue // what the bypass is for
+			}
+			f := cleanFinish()
+			if at.bypass {
+				f.viewer, f.pr.ReviewDecision = "davison", "REVIEW_REQUIRED"
+			}
+			p, run, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{bypass: at.bypass})
+			if err != nil || p.refusal != nil {
+				t.Fatalf("%s: err %v refusal %v", name, err, p.refusal)
+			}
+			if at.read == 2 {
+				tc.change(f)
+			} else {
+				posted := 0
+				f.onComment = func() {
+					if posted++; posted == at.wrote {
+						tc.change(f)
+					}
+				}
+			}
+			var r refusal
+			if err := run(&bytes.Buffer{}); !errors.As(err, &r) || r.Code != tc.code {
+				t.Errorf("%s, %+v: err = %v, want %s", name, at, err, tc.code)
+			}
+			if len(f.merged) != 0 || len(f.writes) != at.wrote {
+				t.Errorf("%s, %+v: merges %v, writes %v", name, at, f.merged, f.writes)
+			}
+		}
+	}
+}
+
+// The dry run and the live one say the same of a fork's head: it stays.
+func TestFinishLeavesAForksHead(t *testing.T) {
+	for _, piece := range []int{0, 9} {
+		f := cleanFinish()
+		if piece != 0 {
+			f = pieceFinish()
+		}
+		f.pr.CrossRepo = true
+		var dry, live bytes.Buffer
+		if err := runTaskFinish(finishCtx(f, crewRoles), &dry, f.task.Ref, finishOptions{piece: piece}, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := runTaskFinish(finishCtx(f, crewRoles), &live, f.task.Ref, finishOptions{piece: piece}, false); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(dry.String(), "would leave head "+f.pr.HeadRef+": it is in a fork\n") || strings.Contains(dry.String(), "delete head") {
+			t.Errorf("dry run:\n%s", dry.String())
+		}
+		if !strings.Contains(live.String(), "left branch "+f.pr.HeadRef+": it is in a fork\n") || slices.ContainsFunc(f.writes, func(w string) bool { return strings.HasPrefix(w, "delete") }) {
+			t.Errorf("live run wrote %v:\n%s", f.writes, live.String())
 		}
 	}
 }
