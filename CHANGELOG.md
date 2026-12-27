@@ -16,7 +16,7 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   open, a defect in what was pushed since, a refusal the contract makes
   mandatory, or a serious defect an earlier round missed; anything else is a
   non-blocking note. A reviewer reads its seat's earlier reviews first,
-  and the pull request's comments since (#468). The
+  and the pull request's comments and inline threads since (#468). The
   coordinator contract says a dispatch brief does not widen a later round:
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no
