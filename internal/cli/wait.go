@@ -391,7 +391,7 @@ type commentWatch struct {
 
 // read returns the first new comment by a person, nil when there is none. A
 // comment is new when the first read did not have it or had another text, or when it was posted
-// after the verb was called: the second catches one that lands while the
+// or edited after the verb was called: the second catches one that lands while the
 // first read is on its way, and is the only one to depend on this machine's
 // clock. GitHub gives whole seconds, so one from just before the call, in the
 // same second, is new too. Apps report on checks as they finish, and only a person reopens a
@@ -412,7 +412,7 @@ func (cw *commentWatch) read(t tracker.Tracker, limit *waitLimit) (*tracker.Comm
 		if strings.HasSuffix(c.Author, "[bot]") || cw.isOwn(c) {
 			continue
 		}
-		if text, ok := cw.known[c.URL]; !ok || text != c.Body || !c.Created.Before(since) {
+		if text, ok := cw.known[c.URL]; !ok || text != c.Body || !c.Created.Before(since) || !c.Updated.Before(since) {
 			return &all[i], nil
 		}
 	}

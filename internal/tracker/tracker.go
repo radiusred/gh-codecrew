@@ -141,6 +141,7 @@ type Comment struct {
 	Body    string
 	URL     string
 	Created time.Time
+	Updated time.Time // the last edit GitHub gives, where Discussion read it
 }
 
 // PR is the review-surface state task finish gates on.
@@ -192,7 +193,8 @@ type OpenPR struct {
 // PRText is what a pull request says, in its body and its commits, and
 // whether it has merged.
 type PRText struct {
-	Merged  bool
+	Merged bool
+	// Body is the text GitHub shows for the body, as shownText reads it.
 	Body    string
 	Commits []string // each commit's whole message
 	// Truncated says Commits is not known to be all of them: GitHub lists
@@ -1018,7 +1020,6 @@ func UnresolvedGates(comments []Comment) []Comment {
 const issueRefText = `(?:([\w.-]+/[\w.-]+)?#|GH-|https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/)(\d+)\b`
 
 var (
-	htmlComment  = regexp.MustCompile(`(?s)<!--.*?(?:-->|\z)`)
 	partOfLine   = regexp.MustCompile(`(?im)^[ \t*_-]*part of:?[ \t]+` + issueRefText)
 	closingWords = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+` + issueRefText)
 )
@@ -1048,17 +1049,15 @@ func namesRef(pattern *regexp.Regexp, text string, ref IssueRef) bool {
 // asks for the task to be closed. It is what the author wrote, not what
 // GitHub will do: ClosingReferences answers that.
 func SaysItCloses(body string, task IssueRef) bool {
-	return namesRef(closingWords, stripCode(NormalizeLineEndings(body), codeMark), task)
+	return namesRef(closingWords, StripCode(NormalizeLineEndings(body)), task)
 }
 
 // PartOf reports whether the pull request, in the task's own repo, says it
 // is part of task: a line of its body opening `Part of #<n>`. A mention of
 // the task anywhere else is prose — `Unlike #12` belongs to nothing — and so
-// is a ref inside code, by the rule every other reader here keeps, or in an
-// HTML comment, which nobody reading the pull request sees.
+// is a ref in code or in an HTML comment, which PRText.Body leaves out.
 func (t PRText) PartOf(task IssueRef) bool {
-	body := stripCode(NormalizeLineEndings(t.Body), codeMark)
-	return namesRef(partOfLine, htmlComment.ReplaceAllString(body, codeMark), task)
+	return namesRef(partOfLine, t.Body, task)
 }
 
 // Closes lists the issues the text of a pull request in repo would close on
@@ -1066,7 +1065,7 @@ func (t PRText) PartOf(task IssueRef) bool {
 // where GitHub acts on it once the commit is on the default branch and its
 // list of the pull request's closing references does not show it.
 func (t PRText) Closes(repo string) []IssueRef {
-	refs := refsAfter(closingWords, stripCode(NormalizeLineEndings(t.Body), codeMark), repo)
+	refs := refsAfter(closingWords, t.Body, repo)
 	for _, message := range t.Commits {
 		refs = append(refs, refsAfter(closingWords, message, repo)...)
 	}

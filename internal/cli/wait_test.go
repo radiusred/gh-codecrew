@@ -258,6 +258,28 @@ func TestWaitReadsTheWholeDiscussion(t *testing.T) {
 	}
 }
 
+// An edit made after the call can be in the first read already, whose text is
+// then nothing to compare with: the time of the edit tells.
+func TestWaitSeesAnEditItsFirstReadReturns(t *testing.T) {
+	for edited, code := range map[time.Duration]string{time.Second: "PR_COMMENTED", 0: "PR_COMMENTED", -time.Minute: ""} {
+		fakeClock(t)
+		f := runningFinish()
+		f.reviews = []tracker.Comment{{Author: "davison", Body: "Please reopen this PR.", URL: "#discussion_r1", Created: now().Add(-time.Hour), Updated: now().Add(edited)}}
+		f.onRead = func(n int) error {
+			if n == 3 {
+				setChecks(f, "green")
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		if code != "" {
+			wantRefused(t, f, err, code)
+		} else if err != nil || len(f.merged) != 1 {
+			t.Errorf("edited %v before the call: err %v, merged %v", -edited, err, f.merged)
+		}
+	}
+}
+
 // Comments that cannot be read are not taken for silence.
 func TestWaitNeedsThePullRequestsComments(t *testing.T) {
 	for name, at := range map[string]int{"before the wait": 1, "after it": 3} {
