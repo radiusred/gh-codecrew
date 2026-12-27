@@ -1226,6 +1226,7 @@ gh codecrew roles sync coordinator qa     # only these, past a fork elsewhere
 gh codecrew identity new <role> --name N
                          [--owner O] [--with-webhook --webhook-url U]
                          [--no-route]
+                         [--port N]
                          [--with-approval-permission]
                          [--events E,E] [--webhook-secret S]
 ```
@@ -1238,6 +1239,13 @@ writes the role's routing into the hub's `.codecrew/config.yml` in typed form
 App, which is per account, and the optional display polish. Webhooks are off
 by default.
 
+With `--owner` and `--no-route` both given it needs no GitHub sign-in or
+token: it reads no pointer, and makes its two GitHub calls without
+credentials, even where some are present. That is the form for a new machine,
+before its first App exists; `--port` lets one ssh forward from the machine
+with the browser serve every App created there
+([Creating the Apps on a headless machine](docs/identities.md#creating-the-apps-on-a-headless-machine)).
+
 **Options**
 
 | Option | Argument | Default | Effect |
@@ -1245,33 +1253,42 @@ by default.
 | `--name` | App name | none; required | The App's name — a crew member (`myorg-coder`), not a role. |
 | `--owner` | account | the hub's owner | The account that owns the App. |
 | `--no-route` | none | off | Prints the routing step instead of writing it into the hub's pointer. |
+| `--port` | 1 to 65535 | a random port | The port on `127.0.0.1` the local page listens on. |
 | `--with-webhook` | none | off | Subscribes the App to protocol traffic; requires `--webhook-url`. |
 | `--webhook-url` | URL | none | The receiver for `--with-webhook` deliveries. |
 | `--with-approval-permission` | none | off | Reviewer only: grants `contents: write`, so the App's approvals satisfy GitHub's required-review rules. |
 | `--events` | comma-separated events | `pull_request,pull_request_review` | With `--with-webhook`: the events to subscribe, validated against the role's permissions. |
 | `--webhook-secret` | secret | none | With `--with-webhook`: sets the hook secret to the receiver's as soon as the App exists. |
 
-**Reads.** The pointer and the hub it names; the owner account's type,
-through GitHub; the manifest conversion GitHub returns at the end of the
-browser flow.
+**Reads.** The pointer and the hub it names, unless `--owner` and
+`--no-route` are both given; the owner account's type, through GitHub; the
+manifest conversion GitHub returns at the end of the browser flow. The local
+page takes that answer only with the random `state` value this run sent. The
+App's homepage is the hub, or the owner's page when no hub was read.
 
 **Writes.** On disk: `~/.config/codecrew/<slug>.<date>.private-key.pem` and
-the credential stub `~/.config/codecrew/<slug>.json`; the hub's
-`.codecrew/config.yml` routing row, uncommitted, unless `--no-route`. In
+the credential stub `~/.config/codecrew/<slug>.json`, both mode `0600` in a
+folder of mode `0700`, whatever the umask. A folder that was already there and
+open to other users is narrowed to `0700` before the browser step, and the
+output names the mode it had. (Windows has no such modes, and none is set.)
+Also the hub's `.codecrew/config.yml` routing row, uncommitted, unless `--no-route`. In
 GitHub: the App itself, and its hook secret when `--webhook-secret` is given.
 On stdout: the loopback URL to open, the stored paths, and the numbered steps
 that remain.
 
 **Refusals.** The [common](#common-refusals) ones. A missing `<role>` or
 `--name`, a manifest the flags do not make valid, `--webhook-secret` without
-`--with-webhook`, and a browser flow that does not complete within the hour
-exit 1 without a code.
+`--with-webhook`, a `--port` that is out of range or already in use, a
+credentials folder that cannot be made private, and a browser flow that does
+not complete within the hour exit 1 without a code. All but the last come
+before the browser step, so no App exists yet.
 
 **Exit status.** 0 when the App exists and its key is stored; 1 otherwise.
 
 ```
 gh codecrew identity new implementer --name myorg-coder
 gh codecrew identity new reviewer --name myorg-checker --with-approval-permission
+gh codecrew identity new qa --name myorg-tester --owner myorg --no-route --port 8765
 ```
 
 ## `gh codecrew identity webhook`

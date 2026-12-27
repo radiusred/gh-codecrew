@@ -105,6 +105,24 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   what each does with a part. A task with one pull request is finished as
   before. (#467)
 
+### A crew's Apps can be created on a headless machine
+
+- `identity new --port N` serves its local page on that port of `127.0.0.1`,
+  so one ssh forward serves every App created on a machine with no browser. A
+  port that is out of range or in use refuses at once; without the option the
+  port is random, as before. The page now takes GitHub's answer only with the
+  random `state` value the run sent, because a named port can be guessed.
+  (#487)
+- With `--owner` and `--no-route` both given, `identity new` needs no GitHub
+  sign-in or token, so a new machine can create its first App. It reads no
+  pointer then, and the App's homepage is the owner's page instead of the
+  hub's. (#487)
+- The credentials folder is made `0700` and the stub `0600`, as the key
+  already was, whatever the umask. **A folder that exists and is open to other
+  users is narrowed** the next time `identity new` runs, and the output says
+  so. An agent that reads a key from it as a different user loses access. A
+  folder that cannot be made private refuses before the App is created. (#487)
+
 ## [2.1.1] — 2026-10-10
 
 The first patch under protocol 2.1, carrying what the fleet's first

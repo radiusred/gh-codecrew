@@ -52,7 +52,9 @@ verbs:
                                              one local commit, never pushed; a fork refuses (--dry-run: nothing written)
   identity new <role> --name N               mint the role's App identity via the manifest flow
            [--owner O] [--with-webhook --webhook-url U]
-           [--no-route]                      (print the routing step instead of writing it into the hub's pointer)
+           [--no-route]                      (print the routing step instead of writing it into the hub's pointer;
+                                             with --owner: needs no GitHub sign-in or token)
+           [--port N]                        (the local page's port on 127.0.0.1; default random)
            [--with-approval-permission]      (reviewer only: its approvals satisfy required reviews)
            [--events E,E] [--webhook-secret S]  (with --with-webhook: default pull_request,pull_request_review;
                                              set the receiver's secret right after creation)

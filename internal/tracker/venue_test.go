@@ -412,3 +412,23 @@ func TestAppCredentialsFieldNames(t *testing.T) {
 		t.Errorf("creds = %+v, want %+v", creds, want)
 	}
 }
+
+// TestAnonymousRefusalCarriesGitHubsWords: the caller has only the message
+// to go by, and it names which of the two calls failed.
+func TestAnonymousRefusalCarriesGitHubsWords(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"message":"Not Found"}`)
+	}))
+	defer srv.Close()
+	prev := AppAPIBase
+	AppAPIBase = srv.URL
+	defer func() { AppAPIBase = prev }()
+
+	if _, err := (AnonymousGitHub{}).AccountType("nobody"); err == nil || !strings.Contains(err.Error(), `"nobody"`) || !strings.Contains(err.Error(), "Not Found (HTTP 404)") {
+		t.Errorf("AccountType: %v", err)
+	}
+	if _, err := (AnonymousGitHub{}).AppManifestConversion("spent"); err == nil || !strings.Contains(err.Error(), "Not Found (HTTP 404)") || strings.Contains(err.Error(), "spent") {
+		t.Errorf("AppManifestConversion: %v", err)
+	}
+}
