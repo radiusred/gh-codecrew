@@ -123,12 +123,27 @@ func TestServeFlow(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		code, err := serveFlow(l, manifest, target, "st4te", 5*time.Second)
+		code, err := serveFlow(l, manifest, target, "l4unch", "st4te", 5*time.Second)
 		done <- result{code, err}
 	}()
 
 	base := fmt.Sprintf("http://%s", l.Addr())
-	resp, err := http.Get(base + "/")
+	// Neither the bare address nor a request naming another host gets the
+	// form, or any part of what guards the callback.
+	for path, host := range map[string]string{"/": "", "/wrong": "", "/l4unch": "evil.example"} {
+		req, _ := http.NewRequest("GET", base+path, nil)
+		req.Host = host
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode < 400 || strings.Contains(string(body), "st4te") || strings.Contains(string(body), "l4unch") {
+			t.Errorf("GET %s as %q: %d\n%s", path, host, resp.StatusCode, body)
+		}
+	}
+	resp, err := http.Get(base + "/l4unch")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +185,7 @@ func TestServeFlowRejectsCodelessCallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go serveFlow(l, []byte("{}"), "t", "s", 2*time.Second)
+	go serveFlow(l, []byte("{}"), "t", "l", "s", 2*time.Second)
 	resp, err := http.Get(fmt.Sprintf("http://%s/callback?state=s", l.Addr()))
 	if err != nil {
 		t.Fatal(err)
