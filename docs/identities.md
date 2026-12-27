@@ -294,6 +294,16 @@ however it is triggered:
   comments and inline threads: the reviewer contract has the session read
   them first and bounds what the round may request changes for. The dispatch
   prompt stays the same and adds no scope of its own.
+- **One session per PR.** Whatever dispatches the reviewer runs one session
+  of that seat on a PR at a time, and holds a second wake until the first
+  session has landed or died. A webhook receiver and a coordinator that both
+  dispatch the seat share that limit: on a platform it is the agent's own
+  concurrency setting (`maxConcurrentRuns: 1` on Paperclip,
+  [platform-interop](platform-interop.md)); by hand it is the operator's
+  care. The held session then reads the record, and the reviewer contract
+  has it post nothing if no round is due any more. GitHub cannot do this for
+  you: two sessions reading the reviews at the same moment would both find
+  no verdict, and both post one.
 - **QA dispatches start with reachable evidence.** Before dispatching the
   qa role, the coordination layer runs `gh codecrew milestone evidence <milestone number>` —
   citations that 404 cost a requirement its verdict once and the check is
@@ -393,7 +403,7 @@ subscribes only to the transition that is its wake:
 
 | App | events | the receiver dispatches |
 |-----|--------|-------------------------|
-| the reviewer's | `pull_request` | a review of the PR opened or updated; a second wake for a head already reviewed ends in the reviewer's own check |
+| the reviewer's | `pull_request` | a review of the PR opened or updated; one session of the seat on a PR at a time ("One session per PR", above) |
 | the implementer's | `pull_request_review` | the fix, even where the operator has reopened the whole PR or dismissed the request since: the author pushes or answers, and the review follows; the re-review request, or — approved — `task finish` by the task's owner, who first checks for an operator's request to review the whole PR again (SPEC §7, "Reopening a PR"). It acts on `action: submitted` alone: a `dismissed` review is no work for this seat, and whoever dismissed an approval by hand wakes the coordinator |
 | the coordinator's | what the seats do not take: `issues` for `cc:needs-decision` gates, nothing by default | the off-table events, and the milestone verbs |
 

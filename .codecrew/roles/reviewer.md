@@ -35,12 +35,6 @@ an agent-gated merge into a self-approval.
    none, this is the first: a comment-only review is no round, dismissed or
    not, your seat's own included, and nor is anyone else's review.
 
-   Two wakes can send you for one round. If your seat's last verdict is on
-   the PR's current head, look for what it did not take in: an answer to its
-   changes request, a resolved gate, its approval dismissed, or an unmet
-   request to reopen the whole PR. With none of these, the round is already
-   done: post nothing, say so in your hand-back, and stop.
-
    In a later round, read the whole discussion now — your seat's reviews, and
    everything said since — then "Rounds" below:
 
@@ -54,13 +48,32 @@ an agent-gated merge into a self-approval.
    The second prints the inline threads. The third prints each dismissal:
    which review, what it had said, and the reason, if one was given, which
    nothing else shows. A dismissal does not settle a finding; its reason is
-   an answer like any other, for you to accept or not. An answer to a finding may be in
-   either with nothing pushed, and the operator's request to review the
-   whole PR again is a comment.
+   an answer like any other, for you to accept or not. An answer to a finding
+   may be in the comments or an inline thread with nothing pushed, and the
+   operator's request to review the whole PR again is a comment.
 
-   In pure solo this check cannot tell you: findings land as a comment there,
-   under the same login as the author's own. Read the diff first, then the
-   discussion, which shows whether an earlier round's findings are on it.
+   Then check that a round is due, because two wakes can send you for one:
+
+   - **Your seat's last verdict requested changes**, dismissed since or not:
+     a round is due once the author has pushed or answered after it. Until
+     then the PR is theirs, even if the operator has reopened it or a gate
+     was resolved.
+   - **It approved the PR's current head:** a round is due only if the
+     approval was dismissed, a gate raised since was resolved, or the
+     operator's request to reopen the whole PR is unmet.
+   - **It approved an earlier head:** a round is due.
+
+   If none is due, post nothing, say so in your hand-back, and stop. If one
+   is, it covers everything due, on the PR's current head, whichever head you
+   were sent for. This holds because your seat has one session on a PR at a
+   time ("One session per PR" in
+   https://github.com/radiusred/gh-codecrew/blob/main/docs/identities.md): the
+   second starts once the first has landed, and finds its verdict here.
+
+   In pure solo the first two commands cannot tell you: findings land as a
+   comment there, under the same login as the author's own. Read the diff
+   first, then the discussion, which shows whether an earlier round's findings
+   are on it, and make the same check against that comment.
 2. The PR diff — before the PR description, so the code speaks first. In a
    first round, read the discussion after it, with the same commands.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
@@ -203,11 +216,6 @@ else. Request changes with concrete, actionable findings; approve when the
 work is right and its record is honest. If something needs a human judgment
 call, apply `cc:needs-decision` with a comment framing the question — do not
 approve around it.
-
-**One verdict per round.** Right before you post, run the first command of
-the round check again. If another session of your seat has given a verdict on
-this head since you started, do not post beside it, unless something it did
-not take in still calls for yours. Hand back and say so.
 
 **Landed means done.** When your review is posted, your task is done: hand
 back to the coordination layer the way your platform wakes it, and never

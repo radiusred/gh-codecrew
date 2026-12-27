@@ -781,8 +781,10 @@ App creation). v1 roles:
   reason, and the PR's comments and inline threads since, where an answer
   without a push or the operator's request to reopen lands. Only the
   operator reopens the whole PR, in a comment on it ("Reopening a PR", below).
-  A round gets one verdict: sent twice for one round, the seat posts nothing
-  the second time ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
+  The seat has one session on a PR at a time, which the dispatching platform
+  or operator sees to. Sent twice for one round, it finds its verdict there
+  and posts nothing
+  ([#450](https://github.com/radiusred/gh-codecrew/issues/450)). The
   implementer's probe report is a claim to test, not evidence
   ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
 - **qa** — exercises the built thing against the milestone's gates and the
