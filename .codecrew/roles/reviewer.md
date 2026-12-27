@@ -53,8 +53,8 @@ an agent-gated merge into a self-approval.
    operator's request to review the whole PR again is a comment.
 
    Then check that a round is due, because two wakes can send you for one.
-   Fetch the PR's head for it as in 2; that commit is the current head here,
-   and the one you go on to read:
+   Run the commands in 2 for it, all but the diff; the head and the merge base
+   they print are the current ones here, and the ones you go on to read:
 
    - **Your seat's last verdict requested changes**, dismissed since or not:
      a round is due once the author has pushed or answered after it. Until
@@ -62,10 +62,10 @@ an agent-gated merge into a self-approval.
      was resolved.
    - **It approved the PR's current head:** a round is due only if the
      approval was dismissed, a gate raised since was resolved, the
-     operator's request to reopen the whole PR is unmet, or the PR has another
-     base branch (`gh pr view <n> --json baseRefName`) than the approval
-     names. If it names none, a base change in the PR's timeline since the
-     approval makes one due.
+     operator's request to reopen the whole PR is unmet, or the approval
+     names another merge base than the current one, because the PR was given
+     another base branch. An approval that names none covers the PR only while
+     its timeline has no base change at all, before the approval or after.
    - **It approved an earlier head:** a round is due.
 
    If none is due, post nothing, say so in your hand-back, and stop. If one
@@ -79,8 +79,9 @@ an agent-gated merge into a self-approval.
    comment there, under the same login as the author's own. Read the diff
    first, then the discussion, which shows whether an earlier round's findings
    are on it, and make the same check against that comment: its first line
-   names the verdict and the commit ("Transact"). One that names no commit
-   counts as made on an earlier head.
+   names the commit, the merge base and the verdict ("Transact"). An older
+   comment without that line counts as made on an earlier head, and as a
+   changes request if any finding in it is blocking.
 2. The PR diff — before the PR description, so the code speaks first. Fetch
    the head once, and read the diff and give the verdict from that one
    commit; `gh pr diff` shows whatever the head is when you run it. The ref is
@@ -88,10 +89,14 @@ an agent-gated merge into a self-approval.
    `FETCH_HEAD`. If a command fails, stop; never go on with an older ref:
 
    ```
+   gh pr view <n> --json baseRefName --jq .baseRefName    # <base>
    git fetch origin <base> +refs/pull/<n>/head:refs/codecrew/pr-<n> &&
-     git rev-parse refs/codecrew/pr-<n>      # the commit you read
-   git diff origin/<base>...<that commit>
+     git rev-parse refs/codecrew/pr-<n> &&                # <head>
+     git merge-base origin/<base> refs/codecrew/pr-<n>    # <merge base>
+   git diff <merge base> <head>
    ```
+
+   Those two commits are what you read, whatever happens to either branch.
 
    In a first round, read the discussion after it, with the same commands as
    above.
@@ -155,8 +160,10 @@ it says what goes wrong if the PR merges as it is.
   answered with a reason you accept;
 - a defect in what was pushed since the head of your seat's last verdict, a
   dismissed verdict included; a comment-only review does not move that point.
-  If the PR's base branch changed since that verdict was read, what the new
-  base added to the diff counts as pushed since. What a rebase brings in from the base branch is not the PR's;
+  If the PR was given another base branch, what that added to the diff counts
+  as pushed since: compare the diff between the two commits the verdict names
+  with the current one. What a rebase brings in from the base branch is not
+  the PR's;
 - a refusal this contract makes mandatory, whichever round first sees it:
   the housekeeping test or the milestone record's (below), a closing
   reference beyond the task, an unresolved `cc:needs-decision`;
@@ -242,16 +249,21 @@ and `gh pr review` puts the review on whatever the head is by then. Name the
 commit instead, with `APPROVE` or `REQUEST_CHANGES`:
 
 ```
-gh api 'repos/{owner}/{repo}/pulls/<n>/reviews' -f commit_id=<the commit you read> \
+gh api 'repos/{owner}/{repo}/pulls/<n>/reviews' -f commit_id=<head> \
   -f event=APPROVE -F body=@verdict.md
 ```
 
-Open the body with the commit and the base branch you read it against,
-because a changed base changes the diff and leaves the head alone:
-`**Reviewed <full commit> against <base>.**` If either has moved while you
-worked, post what you read all the same: the change brings its own round. In
-pure solo, open the comment your findings land as with that line, followed by
-`Changes requested.` or `Nothing blocking.`
+Open the body with this line, the two commits in full. The merge base is
+there because a new base branch changes the diff and leaves the head alone:
+
+```
+**Reviewed <head> from <merge base>: approved.**
+```
+
+or `changes requested`. If either has moved while you worked, post what you
+read all the same: the change brings its own round. In pure solo, the comment
+your findings land as opens with the same line, ending `changes requested` or
+`nothing blocking`.
 
 **Landed means done.** When your review is posted, your task is done: hand
 back to the coordination layer the way your platform wakes it, and never

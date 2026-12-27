@@ -209,10 +209,11 @@ Then, every run:
   the confirmation, is one that still counts
   ([SPEC §7, Reopening a PR](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles));
   otherwise hand back naming the PR. The verb does not read this comment, so
-  nothing else stops you, whatever dispatched you. The same goes for the
-  approval's first line: if it names another base branch than the PR has now,
-  the diff was read against something else, and the approval does not count.
-  If it names none, a base change since the approval has the same effect.
+  nothing else stops you, whatever dispatched you. If the PR was given
+  another base branch at any time, check as well that the approval, or in pure
+  solo the confirmation, still covers the diff
+  ([SPEC §7, What an approval covers](https://github.com/radiusred/gh-codecrew/blob/main/SPEC.md#7-roles)),
+  and hand back if not; the verb does not read that either.
 - **Approved while checks still run? Let the verb wait.** `gh codecrew task
   finish <n> --wait` merges when they pass and reads every gate again first;
   do not poll and do not merge around it. Mint your token just before, since
