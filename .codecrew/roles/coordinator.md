@@ -142,7 +142,10 @@ read every seat's credentials through its own 401
   [#165](https://github.com/radiusred/gh-codecrew/issues/165)). Dispatch it
   on the approval even while checks still run: the seat waits with `--wait`,
   and you neither poll CI nor dispatch again when it ends. The verb is
-  the only merge point for a task. A housekeeping PR (SPEC §4) has no task:
+  the only merge point for a task. A partial PR (SPEC §4) goes round the same
+  loop, and its owner finishes it with `task finish <n> --piece <pr>`. That
+  merge does not end the task: dispatch the owner for the next part in the
+  Plan. A housekeeping PR (SPEC §4) has no task:
   dispatch the reviewer when it opens, as for any PR; changes requested
   saying it needs a task means opening one; approved (or, in pure solo,
   confirmed by the operator) means its author rebase-merges it — no
