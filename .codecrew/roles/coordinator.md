@@ -131,9 +131,10 @@ read every seat's credentials through its own 401
   requested, and no earlier approval sends anything to `task finish` again.
   An owner already dispatched to finish checks for this itself, by its own
   contract, and hands back. The reviewer seat's approval dismissed by
-  hand, with no later verdict from it → the reviewer again, on the head as it
-  is; when a push dismissed it, the push is the transition and its review is
-  the one dispatch. A changes request dismissed by hand → nothing from you:
+  hand, with no later verdict from it → the reviewer again, if the head is
+  still the one it approved. If the head has moved, whoever or whatever
+  dismissed it, the push is the transition and its review is the one
+  dispatch. A changes request dismissed by hand → nothing from you:
   the author has it, and their push or answer brings the PR back.
   Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
