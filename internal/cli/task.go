@@ -395,7 +395,7 @@ func taskFinish(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, run, err := planFinish(c, ref, *operatorConfirm, *bypass)
+	p, run, err := planFinish(c, ref, finishOptions{operatorConfirm: *operatorConfirm, bypass: *bypass})
 	if err != nil {
 		return err
 	}
@@ -429,10 +429,17 @@ func crewIdentity(c *ctx) func(login string) bool {
 	}
 }
 
+// finishOptions are the flags that change what task finish asks of its
+// gates.
+type finishOptions struct {
+	operatorConfirm bool
+	bypass          bool
+}
+
 // planFinish evaluates task finish's gates in order and decides its
 // actions without writing anything; run performs them. A non-gate error
 // (the API) is returned as such — it is not a refusal.
-func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*plan, func(io.Writer) error, error) {
+func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.Writer) error, error) {
 	p := &plan{}
 	crew := crewIdentity(c)
 	task, err := c.t.Task(ref)
@@ -480,9 +487,9 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	e = nil
 	if !sameSeat(owner, viewer, c.roleFor) {
 		switch {
-		case !bypass && owner == "":
+		case !o.bypass && owner == "":
 			e = refuse("NOT_OWNER", "nothing records a start on %s — the seat that started a task finishes it, and no seat has: run gh codecrew task start %d as the seat doing the work (an assignee is not a start record), or an operator overrides on the record with --bypass (SPEC §8)", ref, ref.Number)
-		case !bypass:
+		case !o.bypass:
 			e = refuse("NOT_OWNER", "%s was started by @%s, not @%s — the seat that started a task finishes it: dispatch it, hand it over with task start, or an operator overrides on the record with --bypass (SPEC §8)", ref, owner, viewer)
 		case crew(viewer):
 			e = refuse("CREW_BYPASS", "--bypass requires a human operator; @%s is a crew identity", viewer)
@@ -557,7 +564,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	}
 	onHead := anyLogin(pr.ApprovedBy, counts)
 	stale, isStale := staleApproval(pr, counts)
-	confirmed := confirmable && operatorConfirm
+	confirmed := confirmable && o.operatorConfirm
 	e = nil
 	switch {
 	case onHead || isStale || confirmed:
@@ -589,7 +596,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, operatorConfirm, bypass bool) (*pl
 	// refusal must land before the operator-confirm comment, or a rerun
 	// with --bypass would record the confirmation twice (testy finding on
 	// PR #89).
-	admin, e := mergeGate(pr.ReviewDecision, bypass)
+	admin, e := mergeGate(pr.ReviewDecision, o.bypass)
 	if !p.gate("GitHub's required review", e) {
 		return p.stop(finishGates), nil, nil
 	}

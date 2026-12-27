@@ -302,7 +302,7 @@ func TestFinishReportsLocalCleanup(t *testing.T) {
 
 	f := cleanFinish()
 	f.pr.HeadRef, f.pr.HeadSHA = branch, tip
-	p, runFinish, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, false, false)
+	p, runFinish, err := planFinish(finishCtx(f, crewRoles), f.task.Ref, finishOptions{})
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
