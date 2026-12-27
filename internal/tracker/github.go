@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/radiusred/gh-codecrew/internal/gh"
 )
@@ -577,9 +578,10 @@ func (GitHub) CloseIssue(ref IssueRef, comment string) error {
 // order, so the concatenation is still oldest first.
 func (GitHub) Comments(ref IssueRef) ([]Comment, error) {
 	var raw []struct {
-		Body string `json:"body"`
-		URL  string `json:"html_url"`
-		User struct {
+		Body    string    `json:"body"`
+		URL     string    `json:"html_url"`
+		Created time.Time `json:"created_at"`
+		User    struct {
 			Login string `json:"login"`
 		} `json:"user"`
 	}
@@ -591,7 +593,7 @@ func (GitHub) Comments(ref IssueRef) ([]Comment, error) {
 	for i, c := range raw {
 		// The boundary, as in IssueBody: a comment body reaches the
 		// record scans with LF line endings whatever GitHub stored.
-		comments[i] = Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL}
+		comments[i] = Comment{Author: c.User.Login, Body: NormalizeLineEndings(c.Body), URL: c.URL, Created: c.Created}
 	}
 	return comments, nil
 }

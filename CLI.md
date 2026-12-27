@@ -808,28 +808,37 @@ is a `note:` saying the issue could not be read back. Then it deletes the
 head branch, and — in a clone of
 the task's own repo that holds the merged branch — fetches with prune,
 switches to the default branch if that branch is checked out, fast-forwards
-it, it, and deletes the local task branch. Nothing after the merge refuses.
+it, and deletes the local task branch. Nothing after the merge refuses.
 
 With `--wait`, checks that are still running are waited for instead of
 refused. Every other gate is asked first, those after the checks included, so
 a missing approval refuses at once and not after the wait. The verb then
-reads the pull request every 30 seconds and prints one line when it starts
-and one when the checks finish. It stops waiting and refuses as soon as a
-check fails, whatever is still running beside it; when the head changes; when
-the approval, the review decision, the base or the state of the pull request
-changes in a way a gate refuses; and when `--timeout` runs out. A pull
-request on which nothing has reported yet, as just after a push, is given two
-minutes to report a first check before `NO_CHECKS`. When every check is
-green, and still is 30 seconds later — a job that needs another is registered
-only once that one ends — the verb reads every gate again and merges, pinned
-to the head it watched. If a person has commented on the pull request since the
-wait began it refuses [`PR_COMMENTED`](SPEC.md#10-the-cli) with the comment's
-link instead, because the comment may ask for another review and no gate reads
-that; an App's comment does not count. Checks that are already green are not waited for. It
-never rebases or pushes. A read that fails is tried again, five in a row
-ending the wait. An App's installation token lives one hour, so mint one just
-before a wait, and keep `--timeout` under the hour: a token GitHub rejects
-ends the wait with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
+reads the pull request and its comments every 30 seconds, and prints one line
+when it starts and one when the checks finish. It stops waiting and refuses as
+soon as a read shows a failed check, whatever is still running beside it; when
+the head changes; when the approval, the review decision, the base or the
+state of the pull request changes in a way a gate refuses; and when a person
+has commented on the pull request since the verb was called
+([`PR_COMMENTED`](SPEC.md#10-the-cli), with the comment's link), because the
+comment may ask for another review and no gate reads that. An App's comment
+does not count. When every check is green, and still is 30 seconds later, the
+verb reads every gate and the comments again, the members of a team that holds
+a role included, and merges, pinned to the head it watched. The 30 seconds are
+for a job that needs another, which is registered only once that one ends; a
+job registered later than that is not waited for, so make the last one a
+required check where that matters. The routing table is the one read at the
+start.
+
+`--timeout` covers all of this: what is not ready to merge when it runs out
+refuses [`CHECKS_PENDING`](SPEC.md#10-the-cli), so a limit under a minute is
+rarely enough. Within the limit, a pull request on which nothing has reported
+yet, as just after a push, is given two minutes from the start of the wait
+before [`NO_CHECKS`](SPEC.md#10-the-cli). Checks that are already green are not
+waited for. The verb never rebases or pushes. Once the wait has begun, a read
+that fails or takes over a minute is tried again, five in a row ending the
+wait. An App's installation token lives one hour, so mint one just before a
+wait, and keep `--timeout` under the hour: a token GitHub rejects ends the wait
+with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 
 **Options**
 

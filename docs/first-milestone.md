@@ -209,9 +209,7 @@ A check takes a little while to show up after a push, usually under a
 minute. Run `task finish` straight away and it may still say `NO_CHECKS`,
 even though the workflow is there: it just hasn't reported yet. Wait for it
 (`gh pr checks` shows when it has) and run `task finish` again. With failing
-or pending checks it refuses too — that's the gate having teeth. Once the
-review below is done, `task finish 2 --wait` saves you the second try: it
-waits for the checks and merges when they pass.
+or pending checks it refuses too — that's the gate having teeth.
 
 The next refusal: no approving review from a non-author, and you can't
 approve your own PR. Solo still gets a review; it just isn't a GitHub
@@ -234,7 +232,9 @@ gh codecrew task finish 2 --operator-confirm
 This posts a confirmation comment on the PR — that you reviewed and accepted
 the work as both author and operator, since no one independent exists to
 approve it — then rebase-merges and deletes the task branch. The task issue
-closes via its `Closes #2` keyword.
+closes via its `Closes #2` keyword. If the checks are still running, add
+`--wait`: `gh codecrew task finish 2 --operator-confirm --wait` waits for them
+and merges when they pass.
 
 ### When the gate is expensive: let the workflow gate itself
 

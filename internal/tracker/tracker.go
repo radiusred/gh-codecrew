@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // IssueRef identifies an issue by repo and number.
@@ -129,9 +130,10 @@ func (l Label) Styled(want Label) bool {
 
 // Comment is one issue or PR comment.
 type Comment struct {
-	Author string
-	Body   string
-	URL    string
+	Author  string
+	Body    string
+	URL     string
+	Created time.Time
 }
 
 // PR is the review-surface state task finish gates on.

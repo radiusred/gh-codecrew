@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -434,4 +435,186 @@ func TestSpan(t *testing.T) {
 			t.Errorf("span(%v) = %q, want %q", d, got, want)
 		}
 	}
+}
+
+// Membership of a team that holds the reviewer seat is read again after the
+// wait: a member removed meanwhile approved, and no longer counts.
+func TestWaitReadsTheReviewerTeamAgain(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.team = []string{"alice"}
+	f.pr.ApprovedBy = []string{"alice"}
+	roles := maps.Clone(crewRoles)
+	roles["reviewer"] = config.Role{Identity: config.Identity{Kind: config.KindTeam, Value: "myorg/review"}}
+	f.onRead = func(n int) error {
+		if n == 2 {
+			setChecks(f, "green")
+			f.team = nil
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, roles, finishOptions{})
+	wantRefused(t, f, err, "NO_HOLDER_REVIEW")
+}
+
+// A failure is refused at the read that shows it, though the next would be
+// green again.
+func TestWaitKeepsAFailureItSaw(t *testing.T) {
+	for _, state := range []string{"failed", "failed beside running"} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			setChecks(f, "green")
+			switch n {
+			case 1:
+				setChecks(f, "running")
+			case 3:
+				setChecks(f, state)
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		wantRefused(t, f, err, "CHECKS_FAILING")
+		if *slept != 2*checksPoll {
+			t.Errorf("%s: noticed after %v", state, *slept)
+		}
+	}
+}
+
+// Green has to hold from one read to the next: a check that runs again
+// starts the count over, also when something else changed at that read.
+func TestWaitStartsTheGreenCountOver(t *testing.T) {
+	for _, alsoApproved := range []bool{false, true} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			switch n {
+			case 1:
+			case 3:
+				setChecks(f, "running")
+				if alsoApproved {
+					f.pr.ApprovedBy = []string{"myorg-reviewy[bot]", "passerby"}
+				}
+			default:
+				setChecks(f, "green")
+			}
+			return nil
+		}
+		if _, err := finishWaiting(f, crewRoles, finishOptions{}); err != nil || len(f.merged) != 1 {
+			t.Fatalf("err %v, merged %v", err, f.merged)
+		}
+		if *slept != 4*checksPoll {
+			t.Errorf("merged after %v, want green at 90s and still at 120s", *slept)
+		}
+	}
+}
+
+// The limit covers the second green read, and a read that runs past it.
+func TestWaitMergesNothingPastTheLimit(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: 5 * time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+	if *slept != 5*time.Second || !strings.Contains(err.Error(), "are green, but") {
+		t.Errorf("waited %v: %v", *slept, err)
+	}
+
+	// The gates' own read is slow, and ends after the limit.
+	*slept = 0
+	f = runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 4 {
+			*slept += 45 * time.Second
+		}
+		return nil
+	}
+	_, err = finishWaiting(f, crewRoles, finishOptions{timeout: 90 * time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+}
+
+// The limit is not the time a first check is given: inside that time, a
+// pull request with no check is still waiting for one.
+func TestWaitLimitIsNotTheFirstCheckGrace(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	setChecks(f, "none")
+	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: 5 * time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+	if !strings.Contains(err.Error(), "no check reported") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A read that never answers is a failed read, not an endless wait.
+func TestWaitLeavesAReadThatHangs(t *testing.T) {
+	fakeClock(t)
+	hang := make(chan struct{})
+	prev := expire
+	expire = func(time.Duration) <-chan time.Time { return prev(20 * time.Millisecond) }
+	t.Cleanup(func() { close(hang); expire = prev })
+	f := runningFinish()
+	f.onComments = func() { <-hang }
+	_, err := finishWaiting(f, crewRoles, finishOptions{timeout: 30 * time.Second})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+}
+
+// A comment that lands while the first read of them is on its way is in what
+// that read returns, and is still new.
+func TestWaitSeesACommentPostedAsItStarts(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.prComments = []tracker.Comment{{Author: "davison", URL: "u1", Created: now().Add(-time.Minute)}}
+	f.onComments = func() {
+		if len(f.prComments) == 1 {
+			f.prComments = append(f.prComments, tracker.Comment{Author: "davison", URL: "u2", Created: now()})
+		}
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "PR_COMMENTED")
+	if *slept != 0 || !strings.Contains(err.Error(), "u2") {
+		t.Errorf("after %v: %v", *slept, err)
+	}
+}
+
+// A comment ends the wait at the next read, while the checks still run.
+func TestWaitSeesACommentWhileTheChecksRun(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n == 3 {
+			f.prComments = []tracker.Comment{{Author: "davison", URL: "u"}}
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "PR_COMMENTED")
+	if *slept != 2*checksPoll {
+		t.Errorf("noticed after %v", *slept)
+	}
+}
+
+// The gates take reads of their own, and a comment can land during them.
+func TestWaitSeesACommentPostedDuringTheLastGates(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 4 {
+			f.prComments = []tracker.Comment{{Author: "davison", URL: "u"}}
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "PR_COMMENTED")
 }

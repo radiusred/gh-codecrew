@@ -411,6 +411,7 @@ func taskFinish(w io.Writer, args []string) error {
 // runTaskFinish is the verb itself, separated from the flag and pointer
 // reading so the fakes can drive it.
 func runTaskFinish(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, dryRun bool) error {
+	called := now()
 	p, run, err := planFinish(c, ref, o)
 	if err != nil {
 		return err
@@ -420,7 +421,7 @@ func runTaskFinish(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, d
 		return p.refusal
 	}
 	if p.refusal == nil && p.waiting {
-		if p, run, err = waitForChecks(c, w, ref, o, p.pr); err != nil {
+		if p, run, err = waitForChecks(c, w, ref, o, p.pr, called); err != nil {
 			return err
 		}
 	}

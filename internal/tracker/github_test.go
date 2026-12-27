@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/radiusred/gh-codecrew/internal/gh"
 )
@@ -395,6 +396,15 @@ func TestCommentsPaginatesInOrder(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("the comments call %q is missing %q", line, want)
 		}
+	}
+}
+
+// When a comment was posted is what tells task finish --wait that it is new.
+func TestCommentsCarryWhenTheyWerePosted(t *testing.T) {
+	recordGH(t, `[{"body":"b","html_url":"u","created_at":"2026-01-02T03:04:05Z","user":{"login":"alice"}}]`)
+	got, err := GitHub{}.Comments(IssueRef{Repo: "o/r", Number: 5})
+	if err != nil || len(got) != 1 || !got[0].Created.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
+		t.Errorf("comments = %+v, err %v", got, err)
 	}
 }
 
