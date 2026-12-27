@@ -473,6 +473,7 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 		Body     string  `json:"body"`
 		BodyHTML *string `json:"body_html"`
 		Merged   bool    `json:"merged"`
+		URL      string  `json:"html_url"`
 		Commits  int     `json:"commits"`
 		Base     struct {
 			Repo struct {
@@ -484,11 +485,13 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 	if err := gh.JSON(&view, "api", "-H", "Accept: application/vnd.github.full+json", path); err != nil {
 		return PRText{}, err
 	}
-	body := ""
+	text := PRText{Merged: view.Merged}
 	switch {
 	case view.BodyHTML != nil:
 		// GitHub's own name for the repository is the one in its links.
-		body = shownText(*view.BodyHTML, cmp.Or(view.Base.Repo.Name, repo))
+		page := cmp.Or(view.URL, fmt.Sprintf("https://github.com/%s/pull/%d", repo, number))
+		text.Parts = partsOf(*view.BodyHTML, page, cmp.Or(view.Base.Repo.Name, repo))
+		text.Body = shownText(*view.BodyHTML)
 	case view.Body != "":
 		return PRText{}, fmt.Errorf("GitHub did not render the body of %s#%d, so what it links is unknown", repo, number)
 	}
@@ -500,7 +503,7 @@ func (GitHub) PRText(repo string, number int) (PRText, error) {
 	if err := gh.JSON(&commits, "api", "--paginate", path+"/commits?per_page=100"); err != nil {
 		return PRText{}, err
 	}
-	text := PRText{Body: body, Merged: view.Merged, Truncated: len(commits) >= commitListCap || len(commits) < view.Commits}
+	text.Truncated = len(commits) >= commitListCap || len(commits) < view.Commits
 	for _, c := range commits {
 		text.Commits = append(text.Commits, c.Commit.Message)
 	}

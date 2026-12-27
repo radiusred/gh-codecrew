@@ -23,7 +23,7 @@ func pieceFinish() *finishFake {
 	f.stillOpen = -1
 	f.mergeSHA = "d1ff00d"
 	f.body = "## Adopts\n- #193 — a capture\n"
-	f.text = tracker.PRText{Body: "Part of #7\n\nThe first half.", Commits: []string{"feat: half of it (#7)\n\nfix the parser for #7 as well"}}
+	f.text = tracker.PRText{Parts: []tracker.IssueRef{f.task.Ref}, Body: "Part of #7\n\nThe first half.", Commits: []string{"feat: half of it (#7)\n\nfix the parser for #7 as well"}}
 	return f
 }
 
@@ -99,9 +99,8 @@ func TestPieceGateRefusals(t *testing.T) {
 		{"a commit closes another issue", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "fix: x\n\nCloses #99") }},
 		{"a commit closes one in another repo", "PIECE_CLOSES_ISSUE", func(f *finishFake) { f.text.Commits = append(f.text.Commits, "fixes x/y#99") }},
 		{"commits GitHub does not list", "PIECE_TOO_LONG", func(f *finishFake) { f.text.Truncated = true }},
-		{"no link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Half of the work." }},
-		{"a mention is not a link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Unlike #7, this is part of #8." }},
-		{"another task's part", "PIECE_UNLINKED", func(f *finishFake) { f.text.Body = "Part of #70" }},
+		{"no link", "PIECE_UNLINKED", func(f *finishFake) { f.text.Parts = nil }},
+		{"another task's part", "PIECE_UNLINKED", func(f *finishFake) { f.text.Parts[0].Number = 70 }},
 		{"merged already", "NO_PR", func(f *finishFake) { f.pr.Open, f.pr.Merged = false, true }},
 		{"closed", "NO_PR", func(f *finishFake) { f.pr.Open = false }},
 		// And the gates the closing pull request gets, on this one.
@@ -193,7 +192,10 @@ func TestPlainFinishIgnoresAPartialPullRequest(t *testing.T) {
 // A closing keyword added to a partial pull request at the end of a wait is
 // seen by the last look: the merge would close the task.
 func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
-	for code, body := range map[string]string{"PIECE_CLOSES_ISSUE": "Part of #7\n\nCloses #7", "PIECE_UNLINKED": "A part."} {
+	for code, change := range map[string]func(*tracker.PRText){
+		"PIECE_CLOSES_ISSUE": func(text *tracker.PRText) { text.Body += "\nCloses #7" },
+		"PIECE_UNLINKED":     func(text *tracker.PRText) { text.Parts = nil },
+	} {
 		fakeClock(t)
 		f := pieceFinish()
 		setChecks(f, "running")
@@ -202,7 +204,7 @@ func TestPieceIsReadAgainAtTheLastLook(t *testing.T) {
 				setChecks(f, "green")
 			}
 			if n == 5 {
-				f.text.Body = body
+				change(&f.text)
 			}
 			return nil
 		}
@@ -242,9 +244,9 @@ func TestCloseGathersThePartialPullRequestsRecords(t *testing.T) {
 		7: {recorded(9), recorded(10), recorded(11), recorded(12)},
 		9: decision, 10: decision, 11: decision, 12: decision,
 	}}, map[int]tracker.PRText{
-		9:  {Merged: true, Body: "Part of #7"},
-		10: {Merged: false, Body: "Part of #7"},
-		11: {Merged: true, Body: "Part of #70"},
+		9:  {Merged: true, Parts: []tracker.IssueRef{{Repo: "o/r", Number: 7}}},
+		10: {Merged: false, Parts: []tracker.IssueRef{{Repo: "o/r", Number: 7}}},
+		11: {Merged: true, Parts: []tracker.IssueRef{{Repo: "o/r", Number: 70}}},
 	}, nil}
 	m := &tracker.Milestone{Ref: tracker.IssueRef{Repo: "o/r", Number: 1}, Tasks: []tracker.IssueRef{task}}
 	records, summaries, notes, err := gatherRecords(&ctx{t: f}, m)
