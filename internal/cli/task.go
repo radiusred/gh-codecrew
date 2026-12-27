@@ -790,6 +790,11 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 				return err
 			}
 		}
+		if o.waited != nil {
+			if err := o.waited.inTime(pr); err != nil {
+				return err
+			}
+		}
 		if admin {
 			if err := c.t.MergePRBypass(pr.Repo, pr.Number, pr.HeadSHA); err != nil {
 				return err

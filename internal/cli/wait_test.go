@@ -842,3 +842,91 @@ func TestWaitLeavesALastLookThatHangs(t *testing.T) {
 		t.Errorf("err %v, merged %v, wrote %v", err, f.merged, f.writes)
 	}
 }
+
+// No time left is out of time, for the last read of the comments too, which
+// is the last thing before either merge call.
+func TestWaitMergesNothingAtTheLimitItself(t *testing.T) {
+	for _, bypass := range []bool{false, true} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		wrote := 0
+		if bypass {
+			f, wrote = readyToBypass(), 2
+		}
+		last := 0
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			last = n
+			return nil
+		}
+		f.onComments = func() {
+			if last == 5 && !bypass || last == 6 {
+				*slept = 70 * time.Second
+			}
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{bypass: bypass, timeout: 70 * time.Second})
+		if err == nil || !strings.Contains(err.Error(), "refused[CHECKS_PENDING]") || len(f.merged) != 0 || len(f.writes) != wrote {
+			t.Errorf("bypass %v: err %v, merged %v, wrote %v", bypass, err, f.merged, f.writes)
+		}
+	}
+}
+
+// inTime asks again whatever the reads before it found.
+func TestWaitedIsOutOfTimeAtZero(t *testing.T) {
+	slept := fakeClock(t)
+	wd := &waited{limit: &waitLimit{start: now(), timeout: time.Minute}}
+	*slept = time.Minute - 1
+	if err := wd.inTime(tracker.PR{Number: 9}); err != nil {
+		t.Errorf("with time left: %v", err)
+	}
+	*slept = time.Minute
+	if err := wd.inTime(tracker.PR{Number: 9}); err == nil {
+		t.Error("nothing refused with no time left")
+	}
+}
+
+// A push during the gates' own read leaves the approval stale and the checks
+// unreported; the refusal names the push.
+func TestWaitNamesThePushAheadOfWhatFollowsFromIt(t *testing.T) {
+	for _, bothGone := range []bool{false, true} {
+		fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n > 1 {
+				setChecks(f, "green")
+			}
+			if n == 4 {
+				f.pr.HeadSHA = "def"
+				f.pr.ApprovedBy, f.pr.StaleApprovals = nil, []tracker.Approval{{Login: "myorg-reviewy[bot]", Commit: "abc"}}
+				if bothGone {
+					setChecks(f, "failed")
+				}
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		wantRefused(t, f, err, "HEAD_MOVED")
+	}
+}
+
+// A token that expires by the last look is named there as during the wait.
+func TestWaitNamesARejectedTokenAtTheLastLook(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 {
+			setChecks(f, "green")
+		}
+		if n == 5 {
+			f.prCommentsErr = errors.New("gh api: HTTP 401: Bad credentials")
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "GH_UNREACHABLE")
+	if !strings.Contains(err.Error(), "rejected the token after 1m") {
+		t.Errorf("err = %v", err)
+	}
+}

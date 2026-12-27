@@ -90,7 +90,7 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		}
 		failures++
 		if tracker.BadCredentials(err) {
-			return refuse("GH_UNREACHABLE", "GitHub rejected the token after %s of waiting on PR #%d (%v) — an App's installation token lives one hour: mint another with gh codecrew identity token <slug> and run the verb again; nothing was merged", span(elapsed().Round(time.Second)), watched.Number, err)
+			return limit.tokenRejected(watched, err)
 		}
 		if failures < waitReadFailures {
 			return nil
@@ -173,11 +173,14 @@ func waitForChecks(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, w
 		}
 		failures = 0
 		p := next.plan
+		// Said ahead of the gate that a new head fails: a stale approval or
+		// a check that has not run yet follows from the push. A gate asked
+		// before the pull request was read leaves p.pr empty.
+		if p.pr.Number != 0 && (p.pr.Number != watched.Number || p.pr.HeadSHA != watched.HeadSHA) {
+			return nil, nil, headMoved(watched, p.pr)
+		}
 		if p.refusal != nil {
 			return p, nil, nil
-		}
-		if p.pr.Number != watched.Number || p.pr.HeadSHA != watched.HeadSHA {
-			return nil, nil, headMoved(watched, p.pr)
 		}
 		if said != nil {
 			return nil, nil, commentedOn(watched, said)
@@ -215,6 +218,10 @@ func (l *waitLimit) ranOut(pr tracker.PR, why string) error {
 	return refuse("CHECKS_PENDING", "PR #%d %s when the limit of %s ran out — not merged: run the verb again, or give --timeout longer", pr.Number, why, span(l.timeout))
 }
 
+func (l *waitLimit) tokenRejected(pr tracker.PR, err error) error {
+	return refuse("GH_UNREACHABLE", "GitHub rejected the token after %s of waiting on PR #%d (%v) — an App's installation token lives one hour: mint another with gh codecrew identity token <slug> and run the verb again; nothing was merged", span(l.elapsed().Round(time.Second)), pr.Number, err)
+}
+
 // errOutOfTime is a read the limit cut off, or that ended past it.
 var errOutOfTime = errors.New("the wait's limit ran out")
 
@@ -241,7 +248,7 @@ func within[T any](limit *waitLimit, read func() (T, error)) (T, error) {
 	}()
 	select {
 	case a := <-answered:
-		if limit.left() < 0 {
+		if limit.left() <= 0 {
 			return none, errOutOfTime
 		}
 		return a.value, a.err
@@ -263,14 +270,39 @@ type waited struct {
 // beforeWriting is asked before each comment the verb posts: the limit holds
 // for it, and the comment is the verb's own, not a person's new one.
 func (wd *waited) beforeWriting(pr tracker.PR, viewer, body string) error {
-	if wd.limit.left() <= 0 {
-		return wd.limit.ranOut(pr, notRequested)
+	if err := wd.inTime(pr); err != nil {
+		return err
 	}
 	wd.comments.own = append(wd.comments.own, tracker.Comment{Author: viewer, Body: body})
 	return nil
 }
 
-const notRequested = "was ready, but the merge was not requested"
+// inTime is the last thing asked before each request that writes, the merge
+// included. No time left is past the limit.
+func (wd *waited) inTime(pr tracker.PR) error {
+	if wd.limit.left() <= 0 {
+		return wd.limit.ranOut(pr, "was ready, but the merge was not requested")
+	}
+	return nil
+}
+
+// explain turns what stopped the finish after the wait into the refusal the
+// wait gives for it: the limit, or a token that expired meanwhile.
+func (wd *waited) explain(pr tracker.PR, err error) error {
+	var r refusal
+	switch {
+	case errors.As(err, &r): // already said
+	case errors.Is(err, errOutOfTime):
+		return wd.limit.ranOut(pr, "was ready, but the merge was not requested")
+	case err != nil && tracker.BadCredentials(err):
+		return wd.limit.tokenRejected(pr, err)
+	case err != nil:
+		if ghErr := unreachable(err); ghErr != nil {
+			return ghErr
+		}
+	}
+	return err
+}
 
 // lastLook reads once more, just before the merge request, everything that
 // can have changed since the gates read it and that GitHub will not hold the
@@ -288,10 +320,7 @@ func (wd *waited) lastLook(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finish
 			return commentedOn(pr, said)
 		}
 	}
-	if errors.Is(err, errOutOfTime) {
-		return wd.limit.ranOut(pr, notRequested)
-	}
-	return err
+	return wd.explain(pr, err)
 }
 
 func (wd *waited) unchanged(c *ctx, ref tracker.IssueRef, pr tracker.PR, o finishOptions, path mergePath) error {
