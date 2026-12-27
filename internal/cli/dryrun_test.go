@@ -146,7 +146,7 @@ func cleanFinish() *finishFake {
 		comments: []tracker.Comment{{Author: "myorg-coder[bot]", Body: tracker.StartRecord("myorg-coder[bot]")}},
 		viewer:   "myorg-coder[bot]",
 		prs:      []int{9},
-		pr: tracker.PR{Repo: "o/r", Number: 9, Author: "myorg-coder[bot]", HeadRef: "task/7-x", HeadSHA: "abc",
+		pr: tracker.PR{Repo: "o/r", Number: 9, Author: "myorg-coder[bot]", HeadRef: "task/7-x", HeadSHA: "abc", BaseRef: "main",
 			Open: true, ChecksOK: true, ApprovedBy: []string{"myorg-reviewy[bot]"}, ReviewDecision: "APPROVED"},
 		// What a well-formed PR body leaves GitHub holding: the task, alone.
 		closes: []tracker.TitledIssue{{Ref: tracker.IssueRef{Repo: "o/r", Number: 7}, Title: "Seven"}},
@@ -173,7 +173,7 @@ func TestPlanFinishCleanPassAndDryRunWritesNothing(t *testing.T) {
 	if err != nil || p.refusal != nil {
 		t.Fatalf("plan: err %v refusal %v", err, p.refusal)
 	}
-	for _, g := range []string{"task open", "no gate raised", "gates resolved", "owner", "closing PR", "CI checks", "review", "GitHub's required review"} {
+	for _, g := range []string{"task open", "no gate raised", "gates resolved", "owner", "closing PR", "base branch", "CI checks", "review", "approval on the current head", "GitHub's required review"} {
 		if l := gateLine(p, g); !strings.HasSuffix(l, ": ok") {
 			t.Errorf("%s: %q", g, l)
 		}
@@ -216,7 +216,7 @@ func TestPlanFinishRefusalStopsInOrder(t *testing.T) {
 	if l := gateLine(p, "owner"); !strings.Contains(l, "refused[NOT_OWNER]") {
 		t.Errorf("owner line: %q", l)
 	}
-	for _, g := range []string{"closing PR", "CI checks", "review", "GitHub's required review", "operator confirmation", "bypass actor"} {
+	for _, g := range []string{"closing PR", "CI checks", "review", "approval on the current head", "GitHub's required review", "operator confirmation", "bypass actor"} {
 		if l := gateLine(p, g); !strings.HasSuffix(l, ": not reached") {
 			t.Errorf("%s: %q", g, l)
 		}

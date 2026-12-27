@@ -43,7 +43,11 @@ func TestHelperGH(t *testing.T) {
 	if len(args) >= 2 && args[0] == "pr" {
 		switch args[1] {
 		case "view":
-			fmt.Print(`{"state":"OPEN","reviewDecision":"","headRefName":"task/1-x","headRefOid":"abc","baseRefName":"main","mergeStateStatus":"BLOCKED","isCrossRepository":false,"mergedAt":"","author":{"login":"app/myorg-coder"},"reviews":[]}`)
+			reviews := os.Getenv("GH_HELPER_REVIEWS_JSON")
+			if reviews == "" {
+				reviews = "[]"
+			}
+			fmt.Print(`{"state":"OPEN","reviewDecision":"","headRefName":"task/1-x","headRefOid":"abc","baseRefName":"main","mergeStateStatus":"BLOCKED","isCrossRepository":false,"mergedAt":"","author":{"login":"app/myorg-coder"},"reviews":`, reviews, `}`)
 			os.Exit(0)
 		case "checks":
 			if body := os.Getenv("GH_HELPER_CHECKS_JSON"); body != "" {
@@ -677,5 +681,39 @@ func TestWorkflowsNone(t *testing.T) {
 	flows, err := GitHub{}.Workflows("o/r")
 	if err != nil || len(flows) != 0 {
 		t.Errorf("Workflows = %+v, %v; want none and no error", flows, err)
+	}
+}
+
+// PRInfo sorts approvals by the commit they were made on: only an approval
+// of the current head is in ApprovedBy, and only a login's latest verdict is
+// read (M25-R5). The JSON is the shape gh's `reviews` field prints.
+func TestPRInfoSortsApprovalsByHead(t *testing.T) {
+	review := func(login, state, commit string) string {
+		return fmt.Sprintf(`{"author":{"login":%q},"state":%q,"commit":{"oid":%q}}`, login, state, commit)
+	}
+	for _, tc := range []struct {
+		name            string
+		reviews         []string
+		approved, stale string
+	}{
+		{"on the head", []string{review("r", "APPROVED", "abc")}, "[r]", "[]"},
+		{"on an earlier commit", []string{review("r", "APPROVED", "0ld")}, "[]", "[{r 0ld}]"},
+		{"renewed on the head", []string{review("r", "APPROVED", "0ld"), review("r", "APPROVED", "abc")}, "[r]", "[]"},
+		{"withdrawn on the head", []string{review("r", "APPROVED", "0ld"), review("r", "CHANGES_REQUESTED", "abc")}, "[]", "[]"},
+		{"dismissed", []string{review("r", "DISMISSED", "0ld")}, "[]", "[]"},
+		{"a comment changes nothing", []string{review("r", "APPROVED", "0ld"), review("r", "COMMENTED", "abc")}, "[]", "[{r 0ld}]"},
+		{"no commit named", []string{review("r", "APPROVED", "")}, "[]", "[{r }]"},
+	} {
+		fakeGH(t, "", `GH_HELPER_CHECKS_JSON=[{"bucket":"pass"}]`, "GH_HELPER_REVIEWS_JSON=["+strings.Join(tc.reviews, ",")+"]")
+		pr, err := GitHub{}.PRInfo("o/r", 9)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := fmt.Sprint(pr.ApprovedBy); got != tc.approved {
+			t.Errorf("%s: ApprovedBy = %s, want %s", tc.name, got, tc.approved)
+		}
+		if got := fmt.Sprint(pr.StaleApprovals); got != tc.stale {
+			t.Errorf("%s: StaleApprovals = %s, want %s", tc.name, got, tc.stale)
+		}
 	}
 }

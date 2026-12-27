@@ -838,13 +838,18 @@ Three independent layers, attacking different failure modes:
    repo, read by `task finish`. Catch what code can catch. A PR with zero
    reported checks refuses (`refused[NO_CHECKS]`, no override): this layer
    cannot be satisfied by absence, so every repo using `task finish`
-   carries at least one `pull_request` workflow. A check that reports
+   carries at least one `pull_request` workflow. The pull request must also
+   merge into the repo's default branch (`refused[WRONG_BASE]` otherwise):
+   that is where a task's work lands. A check that reports
    `skipped` is a reported check — the platform's own fact, and what a
    docs-only path should produce (a job the committed workflow skips by
    `if:`); `[skip ci]` produces no fact at all and is refused.
 2. **Independent review** — the reviewer role holder's approval required to
    merge when the seat routes to a distinct principal; any non-doer approval
-   only when the role is operator-held. The doer is fixed too: the seat that
+   only when the role is operator-held. The approval must be on the pull
+   request's current head (`refused[APPROVAL_STALE]` otherwise): it vouches
+   for the commit the reviewer saw, and GitHub withdraws it after a later
+   push only where a rule says so. The doer is fixed too: the seat that
    started a task is the seat that finishes it (`refused[NOT_OWNER]`
    otherwise; an operator overrides on the record with `--bypass`) — a
    merge by another seat is a misattribution even when the review gate
@@ -936,7 +941,7 @@ protocol minor is additive — new verbs, codes, records and contract text,
 with every pointer, layout and recorded comment the major accepted still
 valid — and its CLI reads an earlier minor's pointer as current (§5).
 
-**The refusal codes.** Forty-seven, and this table is the catalogue: a code
+**The refusal codes.** Forty-nine, and this table is the catalogue: a code
 absent from it is not one the protocol promises. Every row is raised as
 `refused[CODE]: detail` (§6), and every one of them exits `1`. "any verb"
 below means any verb that loads and validates the working repo's pointer —
@@ -949,6 +954,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 |------|-----------|---------|
 | `ADOPT_NOT_OPEN` | `task new` | A `--adopts` ref is not an open issue: it could not be read, or it is already closed. Checked before the task is created. |
 | `AGENTS_FORKED` | `roles sync` | `.codecrew/AGENTS.md` differs from the embedded scaffold and from every release's, and no contract among those named is forked: it is the project's own (§7), and the verb never overwrites it. Checked before anything is written. |
+| `APPROVAL_STALE` | `task finish` | The approval that would satisfy the review gate was given on an earlier commit, not the pull request's current head: what was pushed since is unreviewed (§8). |
 | `BAD_CREDENTIALS` | `identity token`, `identity webhook` | GitHub rejected the App JWT, or knows no App by the id it was signed as: the key and the id are not the same App's. |
 | `BOTH_LAYOUTS` | `migrate` | The 1.x and 2.0 layouts overlap, and neither file is migrate's to overwrite. |
 | `CHECKS_FAILING` | `task finish` | A CI check on the closing PR failed. |
@@ -994,6 +1000,7 @@ and `init` and `migrate`, which raise the layout codes themselves.
 | `SPOKE_ROUTING` | any verb, `migrate` | A spoke's pointer carries a `roles:` block; the hub carries the one routing table (§5). |
 | `VERDICT_MISSING` | `milestone close` | A requirement has no QA verdict from the qa seat's holder. |
 | `VERDICT_UNSATISFIED` | `milestone close` | The latest verdict on a requirement is not `satisfied`. |
+| `WRONG_BASE` | `task finish` | The closing pull request merges into a branch other than the repository's default branch. |
 
 - **Go**, single static binary (`CGO_ENABLED=0`), cross-compiled for
   linux/mac/windows. Also installable as a `gh` extension (`gh codecrew …`),

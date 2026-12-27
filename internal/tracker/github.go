@@ -370,6 +370,9 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 			Author struct {
 				Login string `json:"login"`
 			} `json:"author"`
+			Commit struct {
+				OID string `json:"oid"`
+			} `json:"commit"`
 		} `json:"reviews"`
 	}
 	err := gh.JSON(&view, "pr", "view", fmt.Sprint(number), "--repo", repo,
@@ -391,15 +394,20 @@ func (GitHub) PRInfo(repo string, number int) (PR, error) {
 		ReviewDecision:   view.ReviewDecision,
 		MergeStateStatus: view.MergeState,
 	}
-	latest := map[string]string{}
+	type verdict struct{ state, commit string }
+	latest := map[string]verdict{}
 	for _, r := range view.Reviews {
 		if r.State == "APPROVED" || r.State == "CHANGES_REQUESTED" || r.State == "DISMISSED" {
-			latest[r.Author.Login] = r.State
+			latest[r.Author.Login] = verdict{r.State, r.Commit.OID}
 		}
 	}
-	for login, state := range latest {
-		if state == "APPROVED" {
+	for login, v := range latest {
+		switch {
+		case v.state != "APPROVED":
+		case v.commit == pr.HeadSHA:
 			pr.ApprovedBy = append(pr.ApprovedBy, login)
+		default:
+			pr.StaleApprovals = append(pr.StaleApprovals, Approval{Login: login, Commit: v.commit})
 		}
 	}
 	var checks []struct {
