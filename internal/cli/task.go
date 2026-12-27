@@ -377,6 +377,8 @@ func taskFinish(w io.Writer, args []string) error {
 		"solo tier: record explicit operator confirmation in place of a non-doer approval")
 	bypass := fs.Bool("bypass", false,
 		"merge with the ruleset's administrator bypass when GitHub does not count the recorded approval (recorded on the PR)")
+	wait := fs.Bool("wait", false, "wait for checks that are still running, then read every gate again and merge")
+	timeout := fs.Duration("timeout", defaultWaitTimeout, "with --wait: how long to wait before refusing CHECKS_PENDING")
 	dryRun := fs.Bool("dry-run", false, "print every gate and what the verb would do; write nothing; exit with the first refusal's code")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -385,7 +387,15 @@ func taskFinish(w io.Writer, args []string) error {
 		refArg = fs.Arg(0)
 	}
 	if refArg == "" {
-		return fmt.Errorf("usage: gh codecrew task finish <ref> [--operator-confirm] [--bypass] [--dry-run]")
+		return fmt.Errorf("usage: gh codecrew task finish <ref> [--operator-confirm] [--bypass] [--wait [--timeout <duration>]] [--dry-run]")
+	}
+	timeoutGiven := false
+	fs.Visit(func(f *flag.Flag) { timeoutGiven = timeoutGiven || f.Name == "timeout" })
+	if timeoutGiven && !*wait {
+		return fmt.Errorf("task finish: --timeout is how long --wait waits; give both")
+	}
+	if *timeout <= 0 {
+		return fmt.Errorf("task finish: --timeout must be longer than zero, such as 50m or 1h30m")
 	}
 	c, err := load()
 	if err != nil {
@@ -395,13 +405,24 @@ func taskFinish(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, run, err := planFinish(c, ref, finishOptions{operatorConfirm: *operatorConfirm, bypass: *bypass})
+	return runTaskFinish(c, w, ref, finishOptions{operatorConfirm: *operatorConfirm, bypass: *bypass, wait: *wait, timeout: *timeout}, *dryRun)
+}
+
+// runTaskFinish is the verb itself, separated from the flag and pointer
+// reading so the fakes can drive it.
+func runTaskFinish(c *ctx, w io.Writer, ref tracker.IssueRef, o finishOptions, dryRun bool) error {
+	p, run, err := planFinish(c, ref, o)
 	if err != nil {
 		return err
 	}
-	if *dryRun {
+	if dryRun {
 		p.print(w)
 		return p.refusal
+	}
+	if p.refusal == nil && p.waiting {
+		if p, run, err = waitForChecks(c, w, ref, o, p.pr); err != nil {
+			return err
+		}
 	}
 	if p.refusal != nil {
 		return p.refusal
@@ -434,6 +455,8 @@ func crewIdentity(c *ctx) func(login string) bool {
 type finishOptions struct {
 	operatorConfirm bool
 	bypass          bool
+	wait            bool          // unfinished checks are waited for, not refused
+	timeout         time.Duration // how long, with wait
 }
 
 // planFinish evaluates task finish's gates in order and decides its
@@ -524,6 +547,7 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	if err != nil {
 		return nil, nil, err
 	}
+	p.pr = pr
 	// The work lands on the default branch or it has not landed: that is the
 	// branch the task branch was cut from, the one milestone close compares
 	// against, and the one whose rules and review the gates below stand for
@@ -535,12 +559,21 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		return p.stop(finishGates), nil, nil
 	}
 	e = nil
+	waitFor := ""
 	switch {
 	case pr.ChecksUnreadable != "":
 		// The token could not read the checks at all — a private repo
 		// refuses the rollup to an App without the permission, where a
 		// public one reads it freely (#198). The App is the viewer.
 		e = refuse("NO_CHECKS_PERMISSION", "PR #%d's checks are unreadable by %s: the installation token lacks `%s`, which a private repo requires to read the status check rollup (a public repo reads it without) — add the permission on the App's settings page (Permissions & events → Repository permissions), then accept the change on the installation (Installed GitHub Apps → Configure); GitHub exposes neither through the API (docs/identities.md)", pr.Number, seatName(viewer), pr.ChecksUnreadable)
+	case o.wait && pr.NoChecks:
+		waitFor = fmt.Sprintf("no check has reported on PR #%d yet", pr.Number)
+	case o.wait && pr.ChecksFailed:
+		// Said ahead of the checks still running beside it: no wait can
+		// turn this green.
+		e = refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
+	case o.wait && pr.ChecksPending:
+		waitFor = fmt.Sprintf("PR #%d checks still running", pr.Number)
 	case pr.NoChecks:
 		e = refuse("NO_CHECKS", "PR #%d has no CI checks — the deterministic gate cannot be satisfied by absence (SPEC §8); add a workflow that runs on pull_request, let it report, then re-run (a check reporting `skipping` satisfies the gate, so a docs-only path is a job the workflow skips by `if:`, never `[skip ci]`, which produces no check at all)", pr.Number)
 	case pr.ChecksPending:
@@ -548,7 +581,9 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 	case !pr.ChecksOK:
 		e = refuse("CHECKS_FAILING", "PR #%d has failing checks", pr.Number)
 	}
-	if !p.gate("CI checks", e) {
+	if waitFor != "" {
+		p.wait("CI checks", waitFor)
+	} else if !p.gate("CI checks", e) {
 		return p.stop(finishGates), nil, nil
 	}
 
@@ -667,7 +702,9 @@ func planFinish(c *ctx, ref tracker.IssueRef, o finishOptions) (*plan, func(io.W
 		}
 	}
 	var preMerge []string
-	if !admin && pr.MergeStateStatus == "BLOCKED" {
+	// Unfinished checks block a merge on their own, so while the verb would
+	// wait for them the note would say nothing.
+	if !admin && !p.waiting && pr.MergeStateStatus == "BLOCKED" {
 		line := blockedNote(pr, viewer, rules, rulesRead)
 		p.note(line)
 		preMerge = append(preMerge, line)

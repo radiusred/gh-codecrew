@@ -161,7 +161,8 @@ type PR struct {
 	// read the checks at all ("checks: read" or "actions: read"), set in
 	// place of the raw GraphQL error so the gate can name it (#198).
 	ChecksUnreadable string
-	ChecksPending    bool
+	ChecksPending    bool // at least one check is still running
+	ChecksFailed     bool // at least one check has failed, whatever is still running beside it
 	ChecksOK         bool
 	// ApprovedBy is who approves the head as it stands: each login whose
 	// latest verdict approves, on the commit HeadSHA names. An approval of

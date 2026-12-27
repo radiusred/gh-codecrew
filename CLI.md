@@ -744,6 +744,7 @@ gh codecrew task start myorg/service#12
 ```
 gh codecrew task finish <ref> [--operator-confirm]
                         [--bypass]
+                        [--wait [--timeout D]]
                         [--dry-run]
 ```
 
@@ -807,7 +808,25 @@ is a `note:` saying the issue could not be read back. Then it deletes the
 head branch, and — in a clone of
 the task's own repo that holds the merged branch — fetches with prune,
 switches to the default branch if that branch is checked out, fast-forwards
-it, and deletes the local task branch. Nothing after the merge refuses.
+it, it, and deletes the local task branch. Nothing after the merge refuses.
+
+With `--wait`, checks that are still running are waited for instead of
+refused. Every other gate is asked first, those after the checks included, so
+a missing approval refuses at once and not after the wait. The verb then
+reads the pull request every 30 seconds and prints one line when it starts
+and one when the checks finish. It stops waiting and refuses as soon as a
+check fails, whatever is still running beside it; when the head changes; when
+the approval, the review decision, the base or the state of the pull request
+changes in a way a gate refuses; and when `--timeout` runs out. A pull
+request on which nothing has reported yet, as just after a push, is given two
+minutes to report a first check before `NO_CHECKS`. When every check is
+green, and still is 30 seconds later — a job that needs another is registered
+only once that one ends — the verb reads every gate again and merges, pinned
+to the head it watched. Checks that are already green are not waited for. It
+never rebases or pushes. A read that fails is tried again, five in a row
+ending the wait. An App's installation token lives one hour, so mint one just
+before a wait, and keep `--timeout` under the hour: a token GitHub rejects
+ends the wait with [`GH_UNREACHABLE`](SPEC.md#10-the-cli) and nothing merged.
 
 **Options**
 
@@ -815,6 +834,8 @@ it, and deletes the local task branch. Nothing after the merge refuses.
 |--------|----------|---------|--------|
 | `--operator-confirm` | none | off | Solo tier: records an explicit operator confirmation on the pull request in place of a non-doer approval. A crew identity is refused. |
 | `--bypass` | none | off | Merges with the ruleset's administrator bypass when GitHub does not count the recorded approval, recorded as a comment on the pull request. For a human operator the ruleset lists as a bypass actor; a crew identity is refused. The merge is the same request to GitHub's merge endpoint, and GitHub decides eligibility. |
+| `--wait` | none | off | Waits for checks that are still running, then reads every gate again and merges. |
+| `--timeout` | duration, such as `20m` or `1h30m` | `50m` | How long `--wait` waits before it refuses `CHECKS_PENDING`. Only with `--wait`. |
 | `--dry-run` | none | off | Prints every gate in order — ok, refused with its code, not reached, not applicable — then the comments, merge, adopted captures, head deletion and local cleanup it would perform; writes nothing, the clone included; exits with the first refusal's code. |
 
 **Reads.** The pointer and, from a spoke, the hub's routing table; the task
@@ -844,8 +865,9 @@ read-back's `<task> closed` or its still-open `note:`, and every `note:`
 after it.
 
 **`--dry-run`.** Every gate and every write above, printed and not performed —
-the merge as `would merge PR #<n> (rebase); <task> closes via its closing
-keyword`, since a dry run cannot observe the close and reads nothing back;
+with `--wait` it waits for nothing and prints `gate CI checks: would wait — …`
+where the verb would; the merge as
+`would merge PR #<n> (rebase); <task> closes via its closing keyword`, since a dry run cannot observe the close and reads nothing back;
 the `BLOCKED` note indented under the `bypass actor` gate; the same `note:`
 lines about the pull request's other closing references and about a
 required check nothing has reported; the same exit code as the real run's
@@ -870,7 +892,8 @@ repository needs a workflow on `pull_request` before its first task:
 [`task new`](#gh-codecrew-task-new) and [`task start`](#gh-codecrew-task-start)
 in a `note:` while the repository has none.
 [`CHECKS_PENDING`](SPEC.md#10-the-cli) — its checks are still
-running. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
+running, or were when `--wait` ran out of time.
+[`HEAD_MOVED`](SPEC.md#10-the-cli) — the head changed during `--wait`. [`CHECKS_FAILING`](SPEC.md#10-the-cli) — a check failed.
 [`NO_HOLDER_REVIEW`](SPEC.md#10-the-cli) — the reviewer seat's holder has not
 approved. [`NO_NONDOER_APPROVAL`](SPEC.md#10-the-cli) — the reviewer seat is
 operator-held and no non-author has approved.
@@ -897,6 +920,7 @@ too, or when GitHub refuses the merge.
 gh codecrew task finish 12 --dry-run
 gh codecrew task finish 12
 gh codecrew task finish 12 --operator-confirm   # solo tier, human operator
+gh codecrew task finish 12 --wait --timeout 20m # merge when the checks finish
 ```
 
 ## `gh codecrew checkpoint`

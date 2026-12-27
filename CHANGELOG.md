@@ -52,6 +52,18 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 - `--dry-run` shows both as gates of their own. SPEC §8 and §10 carry the
   rules and the two codes. (#465)
 
+### `task finish` can wait for running checks
+
+- With slow CI, someone had to watch the checks and then call `task finish`,
+  so every merge needed a babysitter. `task finish --wait` waits for checks
+  that are still running and merges when they pass, for up to `--timeout`
+  (50 minutes by default). It asks every other gate before it starts, stops
+  as soon as one check fails, refuses the new code `HEAD_MOVED` when the head
+  changes, and reads every gate again before the merge. It never rebases or
+  pushes (#453).
+- Without `--wait` nothing changes. `--wait --dry-run` waits for nothing and
+  shows the checks gate as one the verb would wait for. (#464)
+
 ## [2.1.1] — 2026-10-10
 
 The first patch under protocol 2.1, carrying what the fleet's first

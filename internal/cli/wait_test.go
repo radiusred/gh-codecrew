@@ -1,0 +1,384 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/radiusred/gh-codecrew/internal/config"
+	"github.com/radiusred/gh-codecrew/internal/tracker"
+)
+
+// fakeClock makes the sleeper move the clock, and returns the time slept.
+func fakeClock(t *testing.T) *time.Duration {
+	t.Helper()
+	var slept time.Duration
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	prevSleep, prevNow := sleep, now
+	sleep = func(d time.Duration) { slept += d }
+	now = func() time.Time { return base.Add(slept) }
+	t.Cleanup(func() { sleep, now = prevSleep, prevNow })
+	return &slept
+}
+
+// runningFinish passes every gate but the checks, which are still running.
+func runningFinish() *finishFake {
+	f := cleanFinish()
+	setChecks(f, "running")
+	return f
+}
+
+func setChecks(f *finishFake, state string) {
+	f.pr.NoChecks = state == "none"
+	f.pr.ChecksPending = state == "running" || state == "failed beside running"
+	f.pr.ChecksFailed = state == "failed beside running" || state == "failed"
+	f.pr.ChecksOK = state == "green"
+}
+
+func finishWaiting(f *finishFake, roles map[string]config.Role, o finishOptions) (string, error) {
+	o.wait = true
+	if o.timeout == 0 {
+		o.timeout = defaultWaitTimeout
+	}
+	var buf bytes.Buffer
+	err := runTaskFinish(finishCtx(f, roles), &buf, f.task.Ref, o, false)
+	return buf.String(), err
+}
+
+func wantRefused(t *testing.T, f *finishFake, err error, code string) {
+	t.Helper()
+	var r refusal
+	if !errors.As(err, &r) || r.Code != code {
+		t.Errorf("err = %v, want refused[%s]", err, code)
+	}
+	if len(f.writes) != 0 || len(f.merged) != 0 {
+		t.Errorf("a refused wait wrote %v, asked for merges of %v", f.writes, f.merged)
+	}
+}
+
+// The checks finish while the verb waits: it merges, pinned to the head it
+// watched, once green has been read twice.
+func TestWaitMergesWhenTheChecksFinish(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n == 4 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	out, err := finishWaiting(f, crewRoles, finishOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.merged) != 1 || f.merged[0] != "abc" {
+		t.Errorf("merged %v, want the watched head once", f.merged)
+	}
+	// Reads 2, 3 and 4 a poll apart, and one more poll to read green again.
+	if *slept != 4*checksPoll {
+		t.Errorf("waited %v, want %v", *slept, 4*checksPoll)
+	}
+	for _, want := range []string{"waiting up to 50m for the checks on PR #9 at abc\n", "checks finished after 2m; every gate read again\n", "merged PR #9\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// Green once is not finished: a job that needs another registers only when
+// that one ends.
+func TestWaitReadsGreenTwice(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		setChecks(f, map[int]string{1: "running", 2: "green", 3: "running"}[n])
+		if n > 3 {
+			setChecks(f, "failed")
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "CHECKS_FAILING")
+}
+
+// Checks that are already green are not waited for.
+func TestWaitWithNothingToWaitFor(t *testing.T) {
+	slept := fakeClock(t)
+	f := cleanFinish()
+	out, err := finishWaiting(f, crewRoles, finishOptions{})
+	if err != nil || len(f.merged) != 1 {
+		t.Fatalf("err %v, merged %v", err, f.merged)
+	}
+	if *slept != 0 || strings.Contains(out, "waiting") {
+		t.Errorf("slept %v:\n%s", *slept, out)
+	}
+}
+
+// Every other gate is asked before any waiting starts, those that come
+// after the checks included.
+func TestWaitRefusesAtOnceWhenAnotherGateFails(t *testing.T) {
+	for code, spoil := range map[string]func(*finishFake){
+		"GATED":              func(f *finishFake) { f.task.Labels = append(f.task.Labels, tracker.LabelNeedsDecision) },
+		"NOT_OWNER":          func(f *finishFake) { f.viewer = "myorg-reviewy[bot]" },
+		"WRONG_BASE":         func(f *finishFake) { f.pr.BaseRef = "other" },
+		"CHECKS_FAILING":     func(f *finishFake) { setChecks(f, "failed beside running") },
+		"NO_HOLDER_REVIEW":   func(f *finishFake) { f.pr.ApprovedBy = nil },
+		"REVIEW_NOT_COUNTED": func(f *finishFake) { f.pr.ReviewDecision = "REVIEW_REQUIRED" },
+		"APPROVAL_STALE": func(f *finishFake) {
+			f.pr.ApprovedBy, f.pr.StaleApprovals = nil, []tracker.Approval{{Login: "myorg-reviewy[bot]", Commit: "0ld"}}
+		},
+	} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		spoil(f)
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		wantRefused(t, f, err, code)
+		if *slept != 0 {
+			t.Errorf("%s: waited %v first", code, *slept)
+		}
+	}
+}
+
+// What goes wrong during the wait ends it at the read that shows it.
+func TestWaitStopsWhenThingsChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, code string
+		change     func(*finishFake)
+	}{
+		{"a check fails", "CHECKS_FAILING", func(f *finishFake) { setChecks(f, "failed beside running") }},
+		{"the head moves", "HEAD_MOVED", func(f *finishFake) { f.pr.HeadSHA = "def" }},
+		{"the head moves and is green", "HEAD_MOVED", func(f *finishFake) { f.pr.HeadSHA = "def"; setChecks(f, "green") }},
+		{"the approval is dismissed", "NO_HOLDER_REVIEW", func(f *finishFake) { f.pr.ApprovedBy = nil }},
+		{"the PR is closed", "NO_PR", func(f *finishFake) { f.pr.Open = false; f.prs = nil }},
+		{"the base changes", "WRONG_BASE", func(f *finishFake) { f.pr.BaseRef = "other" }},
+	} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		f.onRead = func(n int) error {
+			if n == 3 {
+				tc.change(f)
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		t.Log(tc.name)
+		wantRefused(t, f, err, tc.code)
+		if *slept != 2*checksPoll {
+			t.Errorf("%s: noticed after %v, want %v", tc.name, *slept, 2*checksPoll)
+		}
+	}
+}
+
+// What the pull request does not show — a gate raised on the task — is read
+// with every other gate before the merge.
+func TestWaitReadsEveryGateAgain(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n == 3 {
+			setChecks(f, "green")
+			f.task.Labels = append(f.task.Labels, tracker.LabelNeedsDecision)
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "GATED")
+}
+
+// A head that moves between the last read of the checks and the gates.
+func TestWaitRefusesAHeadThatMovesUnderTheLastRead(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n == 2 {
+			setChecks(f, "green")
+		}
+		if n == 4 { // the gates' own read, after two green ones
+			f.pr.HeadSHA = "def"
+		}
+		return nil
+	}
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "HEAD_MOVED")
+}
+
+// An approval added during the wait changes nothing the gates object to.
+func TestWaitGoesOnAfterAHarmlessChange(t *testing.T) {
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n == 3 {
+			f.pr.ApprovedBy = append(f.pr.ApprovedBy, "passerby")
+		}
+		if n == 6 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	if _, err := finishWaiting(f, crewRoles, finishOptions{}); err != nil || len(f.merged) != 1 {
+		t.Errorf("err %v, merged %v", err, f.merged)
+	}
+}
+
+func TestWaitTimesOut(t *testing.T) {
+	for _, limit := range []time.Duration{10 * time.Second, 5 * time.Minute, defaultWaitTimeout} {
+		slept := fakeClock(t)
+		f := runningFinish()
+		_, err := finishWaiting(f, crewRoles, finishOptions{timeout: limit})
+		wantRefused(t, f, err, "CHECKS_PENDING")
+		if *slept != limit {
+			t.Errorf("limit %v: waited %v", limit, *slept)
+		}
+	}
+}
+
+// Just after a push nothing has reported yet, which is waited for; a
+// repository where nothing ever reports is told so in minutes, not at the
+// limit.
+func TestWaitForTheFirstCheck(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	setChecks(f, "none")
+	f.onRead = func(n int) error {
+		if n == 3 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	if _, err := finishWaiting(f, crewRoles, finishOptions{}); err != nil || len(f.merged) != 1 {
+		t.Errorf("err %v, merged %v", err, f.merged)
+	}
+
+	*slept = 0
+	f = runningFinish()
+	setChecks(f, "none")
+	_, err := finishWaiting(f, crewRoles, finishOptions{})
+	wantRefused(t, f, err, "NO_CHECKS")
+	if *slept != firstCheckWait {
+		t.Errorf("waited %v for a first check, want %v", *slept, firstCheckWait)
+	}
+}
+
+// A network that blinks does not end a long wait; one that stays down does,
+// and an expired token ends it at once.
+func TestWaitAndFailedReads(t *testing.T) {
+	network := errors.New("gh pr: error connecting to api.github.com")
+	fakeClock(t)
+	f := runningFinish()
+	f.onRead = func(n int) error {
+		if n > 1 && n < 1+waitReadFailures {
+			return network
+		}
+		if n > waitReadFailures {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	if _, err := finishWaiting(f, crewRoles, finishOptions{}); err != nil || len(f.merged) != 1 {
+		t.Errorf("a blink: err %v, merged %v", err, f.merged)
+	}
+
+	for want, readErr := range map[int]error{
+		1 + waitReadFailures: network,
+		2:                    errors.New("gh pr: HTTP 401: Bad credentials (https://api.github.com/graphql)"),
+	} {
+		f = runningFinish()
+		f.onRead = func(n int) error {
+			if n > 1 {
+				return readErr
+			}
+			return nil
+		}
+		_, err := finishWaiting(f, crewRoles, finishOptions{})
+		wantRefused(t, f, err, "GH_UNREACHABLE")
+		if f.prReads != want {
+			t.Errorf("%v: %d reads, want %d", readErr, f.prReads, want)
+		}
+	}
+}
+
+// The operator's confirmation is posted with the merge, not before the wait.
+func TestWaitConfirmsOnlyWhenItMerges(t *testing.T) {
+	fakeClock(t)
+	solo := func() *finishFake {
+		f := runningFinish()
+		f.viewer, f.pr.Author, f.pr.ApprovedBy, f.pr.ReviewDecision = "davison", "davison", nil, ""
+		f.comments = []tracker.Comment{{Author: "davison", Body: tracker.StartRecord("davison")}}
+		return f
+	}
+	f := solo()
+	_, err := finishWaiting(f, nil, finishOptions{operatorConfirm: true})
+	wantRefused(t, f, err, "CHECKS_PENDING")
+
+	f = solo()
+	f.onRead = func(n int) error {
+		if n == 2 {
+			setChecks(f, "green")
+		}
+		return nil
+	}
+	if _, err := finishWaiting(f, nil, finishOptions{operatorConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.writes) < 2 || !strings.HasPrefix(f.writes[0], "comment: **Operator confirmation:**") || f.writes[1] != "merge" {
+		t.Errorf("wrote %v", f.writes)
+	}
+}
+
+// The dry run waits for nothing: it says what the verb would wait for, and
+// what would follow.
+func TestWaitDryRun(t *testing.T) {
+	slept := fakeClock(t)
+	f := runningFinish()
+	f.pr.MergeStateStatus = "BLOCKED" // which running checks are enough to cause
+	var buf bytes.Buffer
+	o := finishOptions{wait: true, timeout: defaultWaitTimeout}
+	if err := runTaskFinish(finishCtx(f, crewRoles), &buf, f.task.Ref, o, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"gate CI checks: would wait — PR #9 checks still running\n", "gate review: ok\n", "would merge PR #9"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("lacks %q:\n%s", want, buf.String())
+		}
+	}
+	if *slept != 0 || len(f.writes) != 0 || strings.Contains(buf.String(), "BLOCKED") {
+		t.Errorf("slept %v, wrote %v:\n%s", *slept, f.writes, buf.String())
+	}
+}
+
+// Without --wait nothing changes: unfinished checks refuse at their own
+// gate, a failure beside them included, and nothing after it is asked.
+func TestFinishWithoutWaitStillRefusesAtOnce(t *testing.T) {
+	for state, code := range map[string]string{"running": "CHECKS_PENDING", "failed beside running": "CHECKS_PENDING", "failed": "CHECKS_FAILING", "none": "NO_CHECKS"} {
+		slept := fakeClock(t)
+		f := cleanFinish()
+		setChecks(f, state)
+		f.pr.ApprovedBy = nil
+		wantRefused(t, f, runTaskFinish(finishCtx(f, crewRoles), io.Discard, f.task.Ref, finishOptions{}, false), code)
+		if *slept != 0 {
+			t.Errorf("%s: slept %v", state, *slept)
+		}
+	}
+}
+
+func TestTimeoutNeedsWaitAndALimit(t *testing.T) {
+	for want, args := range map[string][]string{
+		"give both":        {"7", "--timeout", "5m"},
+		"longer than zero": {"7", "--wait", "--timeout", "0s"},
+	} {
+		if err := taskFinish(io.Discard, args); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+func TestSpan(t *testing.T) {
+	for d, want := range map[time.Duration]string{50 * time.Minute: "50m", time.Hour: "1h", 90 * time.Minute: "1h30m", 90 * time.Second: "1m30s", 10 * time.Second: "10s", 0: "0s", 10 * time.Hour: "10h"} {
+		if got := span(d); got != want {
+			t.Errorf("span(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

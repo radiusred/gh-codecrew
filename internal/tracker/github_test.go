@@ -758,3 +758,23 @@ func TestOpenPRsPaginates(t *testing.T) {
 		t.Errorf("call = %q", line)
 	}
 }
+
+// A failed check is reported as failed whatever is still running beside it:
+// task finish --wait stops at it rather than waiting out the rest (#453).
+func TestPRInfoReportsAFailureBesideARunningCheck(t *testing.T) {
+	for body, want := range map[string]bool{
+		`[{"bucket":"fail"},{"bucket":"pending"}]`:   true,
+		`[{"bucket":"pending"},{"bucket":"cancel"}]`: true,
+		`[{"bucket":"pass"},{"bucket":"pending"}]`:   false,
+		`[{"bucket":"pass"},{"bucket":"skipping"}]`:  false,
+	} {
+		fakeGH(t, "", "GH_HELPER_CHECKS_JSON="+body)
+		pr, err := GitHub{}.PRInfo("o/r", 9)
+		if err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		if pr.ChecksFailed != want {
+			t.Errorf("%s: ChecksFailed = %v, want %v", body, pr.ChecksFailed, want)
+		}
+	}
+}
