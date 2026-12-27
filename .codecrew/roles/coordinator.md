@@ -134,8 +134,11 @@ read every seat's credentials through its own 401
   hand, with no later verdict from it → the reviewer again, if the head is
   still the one it approved. If the head has moved, whoever or whatever
   dismissed it, the push is the transition and its review is the one
-  dispatch. A changes request dismissed by hand → nothing from you:
-  the author has it, and their push or answer brings the PR back.
+  dispatch. The reviewer's seat has one session on a PR at a time: hold a
+  second dispatch until the first has landed, and the reviewer checks then
+  whether a round is still due. A changes request dismissed by hand →
+  nothing from you: the author has it, and their push or answer brings the PR
+  back.
   Approved → **the seat that started
   the task** runs `gh codecrew task finish` — read `**Started by**` from
   the record, never a fixed seat; the verb refuses any other seat with
