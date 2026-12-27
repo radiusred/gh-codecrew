@@ -166,5 +166,143 @@
   "markdown": "~~Part of #475~~",
   "html": "<p dir=\"auto\"><del>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></del></p>",
   "partOf": false
+ },
+ {
+  "name": "link elsewhere",
+  "markdown": "Part of [#475](https://github.com/radiusred/gh-codecrew/issues/478)",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/478\" data-hovercard-type=\"issue\" data-hovercard-url=\"/radiusred/gh-codecrew/issues/478/hovercard\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "link to it",
+  "markdown": "Part of [#475](https://github.com/radiusred/gh-codecrew/issues/475)",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\">#475</a></p>",
+  "partOf": true
+ },
+ {
+  "name": "named link",
+  "markdown": "Part of [the task](https://github.com/radiusred/gh-codecrew/issues/475)",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\">the task</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "link outside",
+  "markdown": "Part of [#475](https://example.com)",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://example.com\" rel=\"nofollow\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "whole link elsewhere",
+  "markdown": "[Part of #475](https://github.com/radiusred/gh-codecrew/issues/478)",
+  "html": "<p dir=\"auto\"><a href=\"https://github.com/radiusred/gh-codecrew/issues/478\" data-hovercard-type=\"issue\" data-hovercard-url=\"/radiusred/gh-codecrew/issues/478/hovercard\">Part of #475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "split link",
+  "markdown": "Part of [#](https://github.com/radiusred/gh-codecrew/issues/478)475",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/478\" data-hovercard-type=\"issue\" data-hovercard-url=\"/radiusred/gh-codecrew/issues/478/hovercard\">#</a>475</p>",
+  "partOf": false
+ },
+ {
+  "name": "comment link",
+  "markdown": "Part of https://github.com/radiusred/gh-codecrew/issues/475#issuecomment-1",
+  "html": "<p dir=\"auto\">Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard?comment_id=1&amp;comment_type=issue_comment\" href=\"https://github.com/radiusred/gh-codecrew/pull/475#issuecomment-1\">#475 (comment)</a></p>",
+  "partOf": true
+ },
+ {
+  "name": "div newline",
+  "markdown": "<div>\nExample only\nPart of #475\n</div>",
+  "html": "<div dir=\"auto\">\nExample only\nPart of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a>\n</div>",
+  "partOf": false
+ },
+ {
+  "name": "div line",
+  "markdown": "<div>\n\nPart of #475\n\n</div>",
+  "html": "<div dir=\"auto\">\n<p dir=\"auto\">Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></p>\n</div>",
+  "partOf": true
+ },
+ {
+  "name": "div br",
+  "markdown": "<div>\nExample only<br>\nPart of #475\n</div>",
+  "html": "<div dir=\"auto\">\nExample only<br>\nPart of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a>\n</div>",
+  "partOf": true
+ },
+ {
+  "name": "kbd",
+  "markdown": "<kbd>Part of #475</kbd>",
+  "html": "<p dir=\"auto\"><kbd>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></kbd></p>",
+  "partOf": false
+ },
+ {
+  "name": "samp",
+  "markdown": "<samp>Part of #475</samp>",
+  "html": "<p dir=\"auto\"><samp>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></samp></p>",
+  "partOf": false
+ },
+ {
+  "name": "tt",
+  "markdown": "<tt>Part of #475</tt>",
+  "html": "<p dir=\"auto\"><tt>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></tt></p>",
+  "partOf": false
+ },
+ {
+  "name": "q",
+  "markdown": "<q>Part of #475</q>",
+  "html": "<p dir=\"auto\"><q>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></q></p>",
+  "partOf": false
+ },
+ {
+  "name": "math",
+  "markdown": "$x$ Part of #475",
+  "html": "<p dir=\"auto\"><math-renderer class=\"js-inline-math\" style=\"display: inline-block\" data-run-id=\"fe8a2d0896af47d9ca87e05a37b9d184\">$x$</math-renderer> Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "math fence",
+  "markdown": "```math\nPart of #475\n```",
+  "html": "<math-renderer class=\"js-display-math\" style=\"display: block\" data-run-id=\"ffcca981f38c5e7e22a4bdce9b23ce1c\">$$Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a>$$</math-renderer>",
+  "partOf": false
+ },
+ {
+  "name": "escaped",
+  "markdown": "Part of \\#475",
+  "html": "<p dir=\"auto\">Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></p>",
+  "partOf": true
+ },
+ {
+  "name": "numbered",
+  "markdown": "1. Part of #475",
+  "html": "<ol dir=\"auto\">\n<li>Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></li>\n</ol>",
+  "partOf": true
+ },
+ {
+  "name": "emoji",
+  "markdown": ":x: Part of #475",
+  "html": "<p dir=\"auto\">❌ Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "ref link",
+  "markdown": "Part of [#475][a]\n\n[a]: https://github.com/radiusred/gh-codecrew/issues/478",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/478\" data-hovercard-type=\"issue\" data-hovercard-url=\"/radiusred/gh-codecrew/issues/478/hovercard\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "html a",
+  "markdown": "Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/478\">#475</a>",
+  "html": "<p dir=\"auto\">Part of <a href=\"https://github.com/radiusred/gh-codecrew/issues/478\" data-hovercard-type=\"issue\" data-hovercard-url=\"/radiusred/gh-codecrew/issues/478/hovercard\">#475</a></p>",
+  "partOf": false
+ },
+ {
+  "name": "alert",
+  "markdown": "> [!NOTE]\n> Part of #475",
+  "html": "<div class=\"markdown-alert markdown-alert-note\" dir=\"auto\"><p class=\"markdown-alert-title\" dir=\"auto\"><svg data-component=\"Octicon\" class=\"octicon octicon-info mr-2\" viewBox=\"0 0 16 16\" version=\"1.1\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z\"></path></svg>Note</p><p dir=\"auto\">Part of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a></p>\n</div>",
+  "partOf": false
+ },
+ {
+  "name": "unknown block",
+  "markdown": "<main>\nx\n<address>Part of #475</address></main>",
+  "html": "\nx\nPart of <a class=\"issue-link js-issue-link\" data-error-text=\"Failed to load title\" data-id=\"7311358843\" data-permission-text=\"Title is private\" data-url=\"https://github.com/radiusred/gh-codecrew/issues/475\" data-hovercard-type=\"pull_request\" data-hovercard-url=\"/radiusred/gh-codecrew/pull/475/hovercard\" href=\"https://github.com/radiusred/gh-codecrew/pull/475\">#475</a>",
+  "partOf": false
  }
 ]

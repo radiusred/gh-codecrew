@@ -2,12 +2,16 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/radiusred/gh-codecrew/internal/config"
+	"github.com/radiusred/gh-codecrew/internal/gh"
 	"github.com/radiusred/gh-codecrew/internal/tracker"
 )
 
@@ -389,5 +393,56 @@ func TestPieceHeedsTheLastLook(t *testing.T) {
 		}
 		_, err := finishWaiting(f, crewRoles, finishOptions{piece: 9})
 		wantRefused(t, f, err, code)
+	}
+}
+
+// The gate on what GitHub renders, through the reader the verb uses: every
+// body in the tracker's fixture, and each one that does not link the task by
+// a line of plain text is refused.
+func TestPieceGateReadsWhatGitHubRenders(t *testing.T) {
+	var cases []struct {
+		Name, Markdown, HTML string
+		PartOf               bool
+	}
+	data, err := os.ReadFile("../tracker/testdata/rendered.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("%d cases, err %v", len(cases), err)
+	}
+	orig := gh.Command
+	t.Cleanup(func() { gh.Command = orig })
+	task := tracker.IssueRef{Repo: "radiusred/gh-codecrew", Number: 475}
+	for _, tc := range cases {
+		body, err := json.Marshal(map[string]any{"body": tc.Markdown, "body_html": tc.HTML, "commits": 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gh.Command = func(_ string, args ...string) *exec.Cmd {
+			switch last := args[len(args)-1]; {
+			case args[1] == "graphql":
+				return exec.Command("printf", "%s", "{}")
+			case strings.Contains(last, "/commits"):
+				return exec.Command("printf", "%s", "[]")
+			}
+			return exec.Command("printf", "%s", string(body))
+		}
+		want := "PIECE_UNLINKED"
+		switch {
+		case tc.PartOf:
+			want = ""
+		case tc.Name == "closes":
+			want = "PIECE_CLOSES_ISSUE"
+		}
+		refused, err := pieceRefusal(tracker.GitHub{}, task, tracker.PR{Repo: task.Repo, Number: 9, Open: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r refusal
+		errors.As(refused, &r)
+		if r.Code != want {
+			t.Errorf("%s: %q: %v, want %q", tc.Name, tc.Markdown, refused, want)
+		}
 	}
 }
