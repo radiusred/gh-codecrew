@@ -18,10 +18,21 @@ an agent-gated merge into a self-approval.
 
 ## On dispatch, read
 
-1. Which round this is: `gh pr view <n> --json reviews`, or the PR's
-   comments in pure solo, where findings land as one. If your seat has
-   reviewed this PR before, this is a later round, whether or not you
-   remember the earlier ones: read them all, then "Rounds" below.
+1. Which round this is, and what called for it:
+
+   ```
+   gh pr view <n> --json reviews,comments
+   gh api --paginate 'repos/{owner}/{repo}/pulls/<n>/comments'
+   ```
+
+   The first prints the reviews and the PR's comments, the second the
+   inline review threads. If your seat has reviewed this PR before — in
+   pure solo its findings are a comment — this is a later round, whether or
+   not you remember the earlier ones: read them all, and everything said
+   since, then "Rounds" below. An answer to a finding may be in a comment
+   with nothing pushed, and so is the operator's request to review the
+   whole PR again. If your seat has not reviewed it, leave the author's
+   comments until you have read the diff.
 2. The PR diff — before the PR description, so the code speaks first.
 3. The task issue: the plan, its requirement IDs, its ask-the-human points
    — or, for the milestone record, the milestone issue (below).

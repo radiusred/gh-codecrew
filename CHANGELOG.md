@@ -15,7 +15,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   later round requests changes only for an earlier blocking finding still
   open, a defect in what was pushed since, a refusal the contract makes
   mandatory, or a serious defect an earlier round missed; anything else is a
-  non-blocking note. A reviewer reads its seat's earlier reviews first. The
+  non-blocking note. A reviewer reads its seat's earlier reviews first,
+  and the pull request's comments since (#468). The
   coordinator contract says a dispatch brief does not widen a later round:
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no
@@ -30,7 +31,7 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   affected, and the reviewer contract treats that as a claim to test (#451).
 - SPEC §4, §7 and §8 and `docs/identities.md` say the same. This is protocol
   2.2 text: no verb, flag or refusal code changes, and the protocol version
-  moves with the release. (#455, #460, #462)
+  moves with the release. (#455, #460, #462, #468)
 
 ## [2.1.1] — 2026-10-10
 
