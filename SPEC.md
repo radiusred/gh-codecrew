@@ -486,7 +486,8 @@ the record scans and the `## Adopts` section alike.
 ### Summary
 
 The PR description, finalized at merge time: what was done, which requirements
-it satisfies, and any deviations (linking the deviation comments). The merged
+it satisfies, which guards the implementer probed and what happened (§7), and
+any deviations (linking the deviation comments). The merged
 PR *is* the task's summary artifact; no separate file is written. It is read
 by the doc-synthesizer directly and never gathered as a record: records live
 in comments, and a decision that exists only in a PR body is unrecorded.
@@ -732,10 +733,20 @@ App creation). v1 roles:
 
 - **implementer** — writes the plan into the task issue, does the work in
   atomic commits, records decisions/deviations as they happen, opens the PR,
-  finalizes the summary. Never approves their own PR.
+  finalizes the summary. Before opening the PR and before pushing a fix, runs
+  what CI runs and probes the guards the change could affect, not only the
+  ones it edits, and reports the probes in the PR description
+  ([#451](https://github.com/radiusred/gh-codecrew/issues/451)). Never
+  approves their own PR.
 - **reviewer** — reviews the PR against the plan and requirement IDs; the
   conversation is ordinary PR review comments and requested changes. Ideally a
-  different model/harness from the implementer, per role routing.
+  different model/harness from the implementer, per role routing. The first
+  round covers the whole PR and reports everything at once. A later round
+  requests changes only for an earlier blocking finding still open, a defect
+  in what was pushed since, a refusal the contract makes mandatory, or a
+  serious defect an earlier round missed; the rest is a non-blocking note.
+  Only the operator reopens the whole PR, in a comment on it
+  ([#450](https://github.com/radiusred/gh-codecrew/issues/450)).
 - **qa** — exercises the built thing against the milestone's gates and the
   requirements' intent (not just the tests the implementer wrote); reports
   findings as issue/PR comments. `struck` is not QA's word: QA did not judge
@@ -815,6 +826,8 @@ Three independent layers, attacking different failure modes:
    reviewer routing requires is the same, and the contracts hold the fence. Catches correlated self-evaluation failure:
    the model grading its own work shares the blind spots of the model that
    did the work, and a briefed reviewer shares the briefing's.
+   The implementer's own probes (§7) come before this layer and never count
+   towards it.
 3. **Human gates** — pre-marked ask-the-human points plus ad-hoc
    `checkpoint`s. Catch the boundary cases where capability doesn't help:
    "should this task be done as specified at all." A `cc:needs-decision` label

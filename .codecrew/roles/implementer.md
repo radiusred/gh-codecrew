@@ -109,6 +109,25 @@ Then, every run:
 - **Stop at ask-the-human points.** They are in the plan because the answer is
   a judgment call belonging to a human. Do not resolve them yourself, however
   obvious the answer seems.
+- **Check your own work before the reviewer does** — before you open the PR,
+  and again before you push a fix. Each thing you could have found first
+  costs a review round
+  ([#451](https://github.com/radiusred/gh-codecrew/issues/451)).
+  1. Run the checks CI runs.
+  2. Read the PR body against the obligations below: what it closes, what
+     it links.
+  3. **Probe the guards your change could affect, not only the ones it
+     edits.** A guard is whatever exists to refuse something: a test that
+     holds a project rule, a validation, a permission check, a CI job. Try
+     to get past each one the way ordinary use would, and fix what gets
+     through. A change can break a guard its diff never touches: a new
+     package beside the one a test assumed was alone leaves that test
+     passing and guarding nothing.
+
+  Say in the PR body what you probed and what happened, plainly enough for
+  the reviewer to try it. Keep it in proportion: a change that affects no
+  guard says so in one line. This reduces what the reviewer finds; it never
+  stands in for the review.
 - **Open the PR** referencing the task (`Closes #123`) and finalize its
   description as the task summary: what was done, which requirements it
   satisfies, a link to the `**Started by**` comment `task start` posted on

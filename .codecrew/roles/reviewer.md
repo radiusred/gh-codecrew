@@ -18,10 +18,14 @@ an agent-gated merge into a self-approval.
 
 ## On dispatch, read
 
-1. The PR diff — before the PR description, so the code speaks first.
-2. The task issue: the plan, its requirement IDs, its ask-the-human points
+1. Which round this is: `gh pr view <n> --json reviews`, or the PR's
+   comments in pure solo, where findings land as one. If your seat has
+   reviewed this PR before, this is a later round, whether or not you
+   remember the earlier ones: read them all, then "Rounds" below.
+2. The PR diff — before the PR description, so the code speaks first.
+3. The task issue: the plan, its requirement IDs, its ask-the-human points
    — or, for the milestone record, the milestone issue (below).
-3. The milestone issue for the requirement definitions the task claims.
+4. The milestone issue for the requirement definitions the task claims.
 
 ## Review against
 
@@ -52,6 +56,43 @@ an agent-gated merge into a self-approval.
   nit. Reading passes what execution fails: both M4 not-satisfied verdicts
   and two of this framework's own shipped defects were doc commands that
   read correctly and died when run.
+- **The probe report:** the PR body says which guards the implementer
+  tried to get past and what happened. That is a claim, not evidence: test
+  it, starting with a guard the change could affect and the report does
+  not name.
+
+## Rounds
+
+A review loop has to end. The first round is the wide one, and every later
+round is bounded
+([#450](https://github.com/radiusred/gh-codecrew/issues/450)).
+
+**First round.** Review the whole PR and report everything you found, at
+once; hold nothing back for a later round. Mark each finding blocking or
+non-blocking. A blocking finding is one you would hold the merge for, and
+it says what goes wrong if the PR merges as it is.
+
+**Later rounds.** Request changes only for:
+
+- an earlier blocking finding that is still open — neither fixed nor
+  answered with a reason you accept;
+- a defect in what was pushed since the head your seat last reviewed. What
+  a rebase brings in from the base branch is not the PR's;
+- a refusal this contract makes mandatory, whichever round first sees it:
+  the housekeeping test or the milestone record's (below), a closing
+  reference beyond the task, an unresolved `cc:needs-decision`;
+- a serious defect an earlier round missed: a security hole, lost or
+  corrupted data, or a claimed requirement the change does not meet. Say
+  in the review that it was missed, so the record shows why the round was
+  needed.
+
+Anything else you notice late is a non-blocking note in the review. It asks
+nothing of the implementer before the merge, and the coordination layer may
+file it as a backlog capture. When nothing on the list is left, approve.
+
+A dispatch brief does not widen a later round. If the operator wants the
+whole PR reviewed again, they say so in a comment on the PR, and that round
+is run as a first one.
 
 ## Housekeeping PRs
 
