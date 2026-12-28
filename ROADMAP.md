@@ -27,6 +27,7 @@
 | M24 | Keyboard users can see where they are on codecrew.works, and the hero glows | [#443](https://github.com/radiusred/gh-codecrew/issues/443) | [Done](docs/milestones/24-keyboard-users-can-see-where-they-are-on-codecrew-works-and-the-hero-glows.md) |
 | M25 | Review loops end, guards are probed before review, and task finish waits and takes partial PRs | [#454](https://github.com/radiusred/gh-codecrew/issues/454) | [Done](docs/milestones/25-review-loops-end-and-task-finish-waits-and-takes-partial-prs.md) |
 | M26 | A crew's Apps can be created on a headless machine | [#486](https://github.com/radiusred/gh-codecrew/issues/486) | [Done](docs/milestones/26-a-crews-apps-can-be-created-on-a-headless-machine.md) |
+| M27 | v2.2.0 ships protocol 2.2 | [#497](https://github.com/radiusred/gh-codecrew/issues/497) | [Done](docs/milestones/27-v2-2-0-ships-protocol-2-2.md) |
 
 Candidate future milestones (not yet committed): milestone-close synthesis
 automation, read-only Projects mirror, multi-spoke proving project.
