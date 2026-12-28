@@ -1255,7 +1255,7 @@ with the browser serve every App created there
 | `--name` | App name | none; required | The App's name — a crew member (`myorg-coder`), not a role. |
 | `--owner` | account | the hub's owner | The account that owns the App. |
 | `--no-route` | none | off | Prints the routing step instead of writing it into the hub's pointer. |
-| `--port` | 1 to 65535 | a random port | The port on `127.0.0.1` the local page listens on. |
+| `--port` | 1 to 65535, in plain digits | a random port | The port on `127.0.0.1` the local page listens on. |
 | `--with-webhook` | none | off | Subscribes the App to protocol traffic; requires `--webhook-url`. |
 | `--webhook-url` | URL | none | The receiver for `--with-webhook` deliveries. |
 | `--with-approval-permission` | none | off | Reviewer only: grants `contents: write`, so the App's approvals satisfy GitHub's required-review rules. |

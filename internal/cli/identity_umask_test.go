@@ -32,3 +32,31 @@ func TestCredentialsWhateverTheUmask(t *testing.T) {
 		}
 	}
 }
+
+// TestShutCredentialsFolderIsOpenedToItsUser: a folder already there that not
+// even its own user can enter is made 0700, its parent keeps its mode, and
+// trying it leaves no file behind.
+func TestShutCredentialsFolderIsOpenedToItsUser(t *testing.T) {
+	config := t.TempDir()
+	os.Chmod(config, 0o755)
+	dir := filepath.Join(config, "codecrew")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(dir, 0)
+	prev := syscall.Umask(0o777)
+	narrowed, err := preparePrivateDir(dir)
+	syscall.Umask(prev)
+	if err != nil || narrowed != 0 {
+		t.Fatalf("narrowed %04o, %v", narrowed, err)
+	}
+	if got := mode(t, dir); got != 0o700 {
+		t.Errorf("folder is %04o", got)
+	}
+	if got := mode(t, config); got != 0o755 {
+		t.Errorf("parent is %04o", got)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}

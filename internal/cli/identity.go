@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -519,14 +520,21 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 	withApproval := fs.Bool("with-approval-permission", false, "reviewer only: grant contents: write so the App's approvals satisfy required-review rules")
 	eventsFlag := fs.String("events", "", "with --with-webhook: comma-separated events to subscribe (default pull_request,pull_request_review; issues for gates)")
 	webhookSecret := fs.String("webhook-secret", "", "with --with-webhook: set the hook secret to the receiver's right after creation")
-	port := fs.Int("port", 0, "port on 127.0.0.1 the local page listens on (default: a random one)")
+	portFlag := fs.String("port", "", "port on 127.0.0.1 the local page listens on (default: a random one)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	portGiven := false
 	fs.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
-	if portGiven && (*port < 1 || *port > 65535) {
-		return fmt.Errorf("--port %d is not a port: name one from 1 to 65535", *port)
+	port := 0
+	if portGiven {
+		// Not a flag.Int, which reads 010000 as octal: the port opened has to
+		// be the one that was typed.
+		n, err := strconv.Atoi(*portFlag)
+		if err != nil || strconv.Itoa(n) != *portFlag || n < 1 || n > 65535 {
+			return fmt.Errorf("--port %s is not a port: name one from 1 to 65535, in plain digits", *portFlag)
+		}
+		port = n
 	}
 	if role == "" && fs.NArg() == 1 {
 		role = fs.Arg(0)
@@ -553,7 +561,7 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 	var l net.Listener
 	if deps.flow == nil {
 		var err error
-		if l, err = listenLoopback(*port); err != nil {
+		if l, err = listenLoopback(port); err != nil {
 			return err
 		}
 		defer l.Close()
@@ -615,7 +623,7 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 		code, err = deps.flow(manifestJSON, target, w)
 	} else {
 		if portGiven {
-			fmt.Fprintf(w, "browser on another machine? forward the port from there first: ssh -L %d:127.0.0.1:%d <this machine>\n", *port, *port)
+			fmt.Fprintf(w, "browser on another machine? forward the port from there first: ssh -L %d:127.0.0.1:%d <this machine>\n", port, port)
 		}
 		secrets := make([]byte, 32)
 		if _, err := rand.Read(secrets); err != nil {

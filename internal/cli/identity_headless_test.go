@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -189,6 +190,43 @@ func TestIdentityNewKeepsCredentialsOtherwise(t *testing.T) {
 	}
 }
 
+// TestIdentityNewPersonalOwnerWithoutCredentials: an owner GitHub calls a User
+// gets the personal form, and the homepage is still that owner's page.
+func TestIdentityNewPersonalOwnerWithoutCredentials(t *testing.T) {
+	noGH(t)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/someone" || r.Header.Get("Authorization") != "" {
+			t.Errorf("%s, credential %q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		fmt.Fprint(w, `{"type":"User"}`)
+	}))
+	defer api.Close()
+	prev := tracker.AppAPIBase
+	tracker.AppAPIBase = api.URL
+	defer func() { tracker.AppAPIBase = prev }()
+
+	dir := t.TempDir()
+	deps := liveIdentityNewDeps()
+	deps.configDir = func() (string, error) { return dir, nil }
+	stop := errors.New("stop at the browser step")
+	reached := false
+	deps.flow = func(manifestJSON []byte, target string, _ io.Writer) (string, error) {
+		reached = true
+		if target != "https://github.com/settings/apps/new" {
+			t.Errorf("target %s", target)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(manifestJSON, &m); err != nil || m["url"] != "https://github.com/someone" {
+			t.Errorf("manifest %s, %v", manifestJSON, err)
+		}
+		return "", stop
+	}
+	err := identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "someone", "--no-route"}, deps)
+	if !reached || !errors.Is(err, stop) {
+		t.Errorf("reached the browser step: %v, error %v", reached, err)
+	}
+}
+
 func TestIdentityNewPortRefusals(t *testing.T) {
 	held, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -208,6 +246,14 @@ func TestIdentityNewPortRefusals(t *testing.T) {
 		"0":     "--port 0 is not a port",
 		"-1":    "--port -1 is not a port",
 		"65536": "--port 65536 is not a port",
+		// Go's integer flag takes each of these for another number.
+		"065536":               "--port 065536 is not a port",
+		"010000":               "--port 010000 is not a port",
+		"0x2000":               "--port 0x2000 is not a port",
+		"8_765":                "--port 8_765 is not a port",
+		"+8765":                "--port +8765 is not a port",
+		"":                     "--port  is not a port",
+		"99999999999999999999": "--port 99999999999999999999 is not a port",
 	} {
 		err := identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "o", "--no-route", "--port", port}, deps)
 		if err == nil || (!strings.Contains(err.Error(), want) && runtime.GOOS != "windows") {
@@ -293,16 +339,25 @@ func TestCredentialsArePrivate(t *testing.T) {
 // TestUnfitCredentialsFolderRefusesFirst: nothing is created on GitHub when
 // the key would have nowhere private to go.
 func TestUnfitCredentialsFolderRefusesFirst(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "codecrew"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	deps := identityNewDeps{
-		anonOwnerType: func(string) (string, error) { return "User", nil },
-		flow:          func([]byte, string, io.Writer) (string, error) { t.Error("reached the browser step"); return "", nil },
-		configDir:     func() (string, error) { return dir, nil },
-	}
-	if err := identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "o", "--no-route"}, deps); err == nil {
-		t.Error("accepted a folder it cannot use")
+	for _, file := range []string{"config/codecrew", "config"} { // the folder itself, then its parent
+		dir := t.TempDir()
+		path := filepath.Join(dir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("kept"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		deps := identityNewDeps{
+			anonOwnerType: func(string) (string, error) { return "User", nil },
+			flow:          func([]byte, string, io.Writer) (string, error) { t.Error("reached the browser step"); return "", nil },
+			configDir:     func() (string, error) { return filepath.Join(dir, "config"), nil },
+		}
+		if err := identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "o", "--no-route"}, deps); err == nil {
+			t.Errorf("%s: accepted a folder it cannot use", file)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != "kept" {
+			t.Errorf("%s: now %q, %v", file, b, err)
+		}
 	}
 }
