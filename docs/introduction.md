@@ -63,10 +63,10 @@ per-milestone records of the decisions that shaped the system and why.
 
 ## What exists
 
-**Shipped:** v2.1.1 of the `gh` extension, implementing protocol 2.1
-(`version` prints both: `v2.1.1 (protocol 2.1)`; the pointer's protocol
+**Shipped:** v2.2.0 of the `gh` extension, implementing protocol 2.2
+(`version` prints both: `v2.2.0 (protocol 2.2)`; the pointer's protocol
 major is checked, another major refuses, and a pointer naming an earlier
-minor such as `"2.0"` is current; `gh` itself must be 2.50.0 or later, or
+minor such as `"2.1"` is current; `gh` itself must be 2.50.0 or later, or
 the CLI refuses `GH_TOO_OLD` before any verb runs). Verbs:
 `init`, `migrate`, `status`, `milestone new/evidence/close/strike`,
 `task new/start/finish`, `checkpoint`,
@@ -86,20 +86,20 @@ tool's output, such as a contract sync or a dependency bump — is
 with no task, milestone or verdict; the milestone record takes the same
 path. And **`roles sync`** brings a hub's contracts, and any repo's
 `.codecrew/AGENTS.md`, up to the release's text where they are absent or an
-earlier release's, refusing a fork rather than overwriting it. What changed
-and when:
-[CHANGELOG.md](../CHANGELOG.md). Not yet here: any backend other than GitHub,
-and GitHub Enterprise Server — github.com only.
+earlier release's, refusing a fork rather than overwriting it.
 
-**On `main`, not yet released:** `task finish --wait` and `task finish --piece`,
-the `APPROVAL_STALE` and `WRONG_BASE` refusals, bounded later review rounds, the
-implementer's self-check before review, `identity new --port`, creating an App
-with no GitHub sign-in or token on the machine (`--owner` with `--no-route`), and,
-on Unix, a `0700` credentials folder with `0600` files (Windows has no such modes,
-and nothing there checks who can read them). v2.1.1 has none of this, though
-CLI.md, SPEC.md and the role contracts on `main` already describe these changes;
-see
-[Unreleased in the changelog](../CHANGELOG.md#unreleased).
+Protocol 2.2 bounds the review loop. The first review of a pull request covers
+all of it, a later round is held to the earlier findings, what was pushed
+since, and anything serious the earlier rounds missed. The implementer probes
+the change's own guards before each one. `task finish` counts only an approval
+on the pull request's current head (`APPROVAL_STALE`) and merges only into the
+default branch (`WRONG_BASE`). `--wait` has it wait for running checks, and
+`--piece` merges a pull request that is only part of its task. `identity new`
+works on a machine with no browser: `--port` fixes the port of its local page,
+and with `--owner` and `--no-route` it needs no GitHub sign-in there. Except
+on Windows, it keeps its credentials folder and files private to their user.
+What changed and when: [CHANGELOG.md](../CHANGELOG.md). Not yet here: any
+backend other than GitHub, and GitHub Enterprise Server — github.com only.
 
 **Who holds a seat.** Every role is always staffed, by exactly one of four
 kinds of principal, named by the routing table's type prefix: the operator
