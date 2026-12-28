@@ -161,7 +161,7 @@ repository name continuing on the next line:
 ```
 chore: scaffold codecrew
 
-Scaffolded by gh codecrew init --hub myorg/platform (gh-codecrew v2.1.1, protocol 2.1):
+Scaffolded by gh codecrew init --hub myorg/platform (gh-codecrew v2.2.0, protocol 2.2):
 .codecrew/AGENTS.md
 .codecrew/config.yml
 AGENTS.md
@@ -220,7 +220,7 @@ Moves a repository from the protocol 1.x layout to 2.0. `git mv` takes
 `.codecrew.yml` to `.codecrew/config.yml` and, out of a root `roles/`, the
 five role contracts and their `<role>.local.md` extensions into
 `.codecrew/roles/`, removing the emptied directory. The pointer is then
-rewritten in place: `codecrew: "2.1"`, the protocol the binary implements; a
+rewritten in place: `codecrew: "2.2"`, the protocol the binary implements; a
 `coordinator` row when the table declares none; and every identity typed by
 asking GitHub what each bare 1.0 login is. Comments, blank lines and key
 order are kept. It writes `.codecrew/AGENTS.md` when the repo has none, and
@@ -248,7 +248,7 @@ those paths on the current branch; it never pushes. The commit's subject is
 each move and each file written:
 
 ```
-Migrated by gh codecrew migrate (gh-codecrew v2.1.1, protocol 2.1):
+Migrated by gh codecrew migrate (gh-codecrew v2.2.0, protocol 2.2):
 .codecrew.yml -> .codecrew/config.yml, rewritten
 roles/qa.md -> .codecrew/roles/qa.md
 .codecrew/AGENTS.md
@@ -1183,7 +1183,7 @@ all it writes, `chore: sync codecrew role contracts and agents file to
 given, the release, the protocol, and each file with what it was:
 
 ```
-Written by gh codecrew roles sync qa (gh-codecrew v2.1.1, protocol 2.1):
+Written by gh codecrew roles sync qa (gh-codecrew v2.2.0, protocol 2.2):
 .codecrew/roles/qa.md: written (was the v2.0.0 text)
 Housekeeping (SPEC §4); no task.
 ```
@@ -1417,7 +1417,7 @@ shape is stable within a major.
 **Exit status.** 0.
 
 ```
-gh codecrew version     # v2.1.0 (protocol 2.1)
+gh codecrew version     # v2.2.0 (protocol 2.2)
 ```
 
 Licensed under [Apache 2.0](LICENSE).

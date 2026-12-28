@@ -1,6 +1,6 @@
 # CodeCrew Protocol Specification
 
-Version 2.1 — 2026-09-24
+Version 2.2 — 2026-12-28
 
 CodeCrew is a lightweight framework for agent-driven software delivery. It keeps
 the auditability and reproducible discipline of heavyweight frameworks like GSD
@@ -546,7 +546,7 @@ review gate as code, merged by its author, the doc-synthesizer.
 carries the full configuration. The `codecrew` field is the **protocol
 version** — this document's version, naming the conventions the file speaks
 — and is independent of the CLI release: `codecrew version` prints both, as
-`v2.1.0 (protocol 2.1)`. The CLI implements one protocol major and checks
+`v2.2.0 (protocol 2.2)`. The CLI implements one protocol major and checks
 the pointer's on every verb that loads it: a different major is refused
 (`refused[PROTOCOL_MISMATCH]`), and the two directions differ — a pointer
 ahead of the binary asks for an extension upgrade, one behind it is told the
@@ -569,7 +569,7 @@ the M6 gate on
 [#114](https://github.com/radiusred/gh-codecrew/issues/114):
 
 ```yaml
-codecrew: "2.1"
+codecrew: "2.2"
 hub: self                # spokes: owner/repo
 
 # Advisory role routing, read by whoever dispatches agents.
