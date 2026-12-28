@@ -90,16 +90,18 @@ earlier release's, refusing a fork rather than overwriting it.
 
 Protocol 2.2 bounds the review loop. The first review of a pull request covers
 all of it, a later round is held to the earlier findings, what was pushed
-since, and anything serious the earlier rounds missed. The implementer probes
-the change's own guards before each one. `task finish` counts only an approval
-on the pull request's current head (`APPROVAL_STALE`) and merges only into the
-default branch (`WRONG_BASE`). `--wait` has it wait for running checks, and
-`--piece` merges a pull request that is only part of its task. `identity new`
-works on a machine with no browser: `--port` fixes the port of its local page,
-and with `--owner` and `--no-route` it needs no GitHub sign-in there. Except
-on Windows, it keeps its credentials folder and files private to their user.
-What changed and when: [CHANGELOG.md](../CHANGELOG.md). Not yet here: any
-backend other than GitHub, and GitHub Enterprise Server — github.com only.
+since, anything serious the earlier rounds missed, and what the contract
+always refuses, such as an open `cc:needs-decision`. Before each round the
+implementer probes every guard the change could affect. `task finish` counts
+only an approval on the pull request's current head (`APPROVAL_STALE`) and
+merges only into the default branch (`WRONG_BASE`). `--wait` has it wait for
+running checks, and `--piece` merges a pull request that is only part of its
+task. `identity new` works on a machine with no browser: `--port` fixes the
+port of its local page, and with `--owner` and `--no-route` it needs no GitHub
+sign-in there. Except on Windows, it keeps its credentials folder and files
+private to their user. What changed and when: [CHANGELOG.md](../CHANGELOG.md).
+Not yet here: any backend other than GitHub, and GitHub Enterprise Server —
+github.com only.
 
 **Who holds a seat.** Every role is always staffed, by exactly one of four
 kinds of principal, named by the routing table's type prefix: the operator

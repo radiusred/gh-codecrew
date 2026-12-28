@@ -1184,7 +1184,7 @@ given, the release, the protocol, and each file with what it was:
 
 ```
 Written by gh codecrew roles sync qa (gh-codecrew v2.2.0, protocol 2.2):
-.codecrew/roles/qa.md: written (was the v2.0.0 text)
+.codecrew/roles/qa.md: written (was the v2.0.2 text)
 Housekeeping (SPEC §4); no task.
 ```
 
