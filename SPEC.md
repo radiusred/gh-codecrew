@@ -824,17 +824,22 @@ App creation). v1 roles:
 of the PR's base branch and its head, to that head. A push changes the head;
 giving the PR another base branch can change the merge base and leave the head
 alone. So a reviewer seat's verdict, and in pure solo the findings comment and
-the operator's confirmation of a housekeeping PR, name both commits, and one
-that names another merge base than the PR has now does not count: a round is
-due. The name of the base branch is no guide, since a branch can be moved or
-made again. An approval that names no merge base, as a person's may, covers the
-PR only while it has never been given another base branch; after that, the
-reviewer approves again and names both. No verb checks the merge base, so the
-PR's author does: a PR that was ever given another base branch is finished
-without `--wait`, once its checks have passed and right after that comparison.
-A PR first moved to another base and back while a wait already runs is not
-caught. In pure solo the confirmation `task finish --operator-confirm` posts
-names neither, and is given as it merges.
+the operator's confirmation of a housekeeping PR, name both commits. Once the
+PR has been given another base branch, one that names another merge base than
+the PR has now does not count: a round is due. The name of the base branch is
+no guide then, since a branch can be moved or made again. An approval that
+names no merge base, as a person's may, covers the PR only while it has never
+been given another base branch; after that, the reviewer approves again and
+names both. No verb checks the merge base, so the PR's author does: a PR that
+was ever given another base branch is finished without `--wait`, once its
+checks have passed and right after that comparison. A PR first moved to
+another base and back while a wait already runs is not caught. On a PR that
+was never given another base branch, the merge base can still move, when the
+base branch is moved onto commits the PR already contains. No seat looks for
+that, and the approval stands
+([#489](https://github.com/radiusred/gh-codecrew/issues/489)). In pure solo
+the confirmation `task finish --operator-confirm` posts names neither, and is
+given as it merges.
 
 **Reopening a PR.** The operator can ask for the whole PR to be reviewed
 again, on any head and after any verdict, in a comment on the PR. No verb
