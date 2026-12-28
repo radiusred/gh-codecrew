@@ -243,22 +243,27 @@ func TestIdentityNewPortRefusals(t *testing.T) {
 	}
 	for port, want := range map[string]string{
 		taken:   "port " + taken + " on 127.0.0.1 is already in use",
-		"0":     "--port 0 is not a port",
-		"-1":    "--port -1 is not a port",
-		"65536": "--port 65536 is not a port",
+		"0":     `invalid value "0" for flag -port: not a port`,
+		"-1":    `invalid value "-1" for flag -port: not a port`,
+		"65536": `invalid value "65536" for flag -port: not a port`,
 		// Go's integer flag takes each of these for another number.
-		"065536":               "--port 065536 is not a port",
-		"010000":               "--port 010000 is not a port",
-		"0x2000":               "--port 0x2000 is not a port",
-		"8_765":                "--port 8_765 is not a port",
-		"+8765":                "--port +8765 is not a port",
-		"":                     "--port  is not a port",
-		"99999999999999999999": "--port 99999999999999999999 is not a port",
+		"065536":               `invalid value "065536" for flag -port: not a port`,
+		"010000":               `invalid value "010000" for flag -port: not a port`,
+		"0x2000":               `invalid value "0x2000" for flag -port: not a port`,
+		"8_765":                `invalid value "8_765" for flag -port: not a port`,
+		"+8765":                `invalid value "+8765" for flag -port: not a port`,
+		"":                     `invalid value "" for flag -port: not a port`,
+		"99999999999999999999": `invalid value "99999999999999999999" for flag -port: not a port`,
 	} {
 		err := identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "o", "--no-route", "--port", port}, deps)
 		if err == nil || (!strings.Contains(err.Error(), want) && runtime.GOOS != "windows") {
 			t.Errorf("--port %s: %v, want %q", port, err, want)
 		}
+	}
+	// Each one given is checked, not only the last, which is the one used.
+	err = identityNewWith(io.Discard, []string{"qa", "--name", "s", "--owner", "o", "--no-route", "--port", "065536", "--port", "8765"}, deps)
+	if err == nil || !strings.Contains(err.Error(), `invalid value "065536"`) {
+		t.Errorf("a bad --port before a good one: %v", err)
 	}
 }
 

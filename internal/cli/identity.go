@@ -520,21 +520,19 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 	withApproval := fs.Bool("with-approval-permission", false, "reviewer only: grant contents: write so the App's approvals satisfy required-review rules")
 	eventsFlag := fs.String("events", "", "with --with-webhook: comma-separated events to subscribe (default pull_request,pull_request_review; issues for gates)")
 	webhookSecret := fs.String("webhook-secret", "", "with --with-webhook: set the hook secret to the receiver's right after creation")
-	portFlag := fs.String("port", "", "port on 127.0.0.1 the local page listens on (default: a random one)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	portGiven := false
-	fs.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
 	port := 0
-	if portGiven {
-		// Not a flag.Int, which reads 010000 as octal: the port opened has to
-		// be the one that was typed.
-		n, err := strconv.Atoi(*portFlag)
-		if err != nil || strconv.Itoa(n) != *portFlag || n < 1 || n > 65535 {
-			return fmt.Errorf("--port %s is not a port: name one from 1 to 65535, in plain digits", *portFlag)
+	// Not a flag.Int, which reads 010000 as octal: the port opened has to be
+	// the one that was typed.
+	fs.Func("port", "port on 127.0.0.1 the local page listens on (default: a random one)", func(s string) error {
+		n, err := strconv.Atoi(s)
+		if err != nil || strconv.Itoa(n) != s || n < 1 || n > 65535 {
+			return errors.New("not a port: name one from 1 to 65535, in digits with no leading zero")
 		}
 		port = n
+		return nil
+	})
+	if err := fs.Parse(args); err != nil {
+		return err
 	}
 	if role == "" && fs.NArg() == 1 {
 		role = fs.Arg(0)
@@ -622,7 +620,7 @@ func identityNewWith(w io.Writer, args []string, deps identityNewDeps) error {
 	if deps.flow != nil {
 		code, err = deps.flow(manifestJSON, target, w)
 	} else {
-		if portGiven {
+		if port != 0 {
 			fmt.Fprintf(w, "browser on another machine? forward the port from there first: ssh -L %d:127.0.0.1:%d <this machine>\n", port, port)
 		}
 		secrets := make([]byte, 32)
