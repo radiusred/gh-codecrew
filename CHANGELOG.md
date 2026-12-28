@@ -28,13 +28,23 @@ approval given on an earlier commit than the pull request's head
 so an agent that reads a key there as a different user loses access.
 
 **What an operator does.** Upgrade every seat's binary, on every machine and
-orchestrator that runs the verbs, with `gh extension upgrade codecrew`, before
-running `roles sync` anywhere: the new contracts name options an older binary
-does not have. Then run `gh codecrew status` in the hub and, where it reports
-a contract at an earlier release's text, `gh codecrew roles sync`, and deliver
-its commit as a housekeeping pull request. `roles sync` refuses a contract the
-project has changed itself, and `gh codecrew roles diff <role>` shows what to
-bring over by hand. The pointer's `codecrew:` field needs no change.
+orchestrator that runs the verbs, before running `roles sync` anywhere: the
+new contracts name options an older binary does not have. Then see what the
+hub's contracts are, and bring the ones at an earlier release's text up to
+date:
+
+```sh
+gh extension upgrade codecrew
+gh codecrew status
+gh codecrew roles sync                          # when none is a fork
+gh codecrew roles sync implementer reviewer     # else name the ones that are not
+gh codecrew roles diff <role>                   # what to bring over to a fork by hand
+```
+
+The bare `roles sync` refuses and writes nothing if the project has changed a
+contract or `.codecrew/AGENTS.md` itself. Deliver its commit as a housekeeping
+pull request. `.codecrew/AGENTS.md` has not changed since 2.1.1, and the
+pointer's `codecrew:` field needs no change.
 
 ### Review loops end, and the implementer probes guards before review
 
