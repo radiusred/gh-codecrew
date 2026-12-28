@@ -6,6 +6,36 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [2.2.0] — 2026-12-28
+
+The second protocol minor. 2.2 is additive: every pointer, layout and recorded
+comment 2.0 and 2.1 accepted stays valid, a pointer naming either is current
+with nothing to migrate, and seven refusal codes are added with none
+repurposed. The reviewer contract now says what each review round covers, so
+that a review loop ends, and the implementer contract asks for a self-check
+before each review. `task finish --wait` waits for running checks and
+`task finish --piece` merges a pull request that is only part of its task.
+`identity new --port`, and `identity new` with `--owner` and `--no-route`, let
+a crew's Apps be created on a machine with no browser and no GitHub sign-in.
+
+**What refuses or changes where it did not before.** `task finish` refuses an
+approval given on an earlier commit than the pull request's head
+(`APPROVAL_STALE`), a pull request into another branch than the default one
+(`WRONG_BASE`), and an argument it does not know. `identity new` narrows a
+`~/.config/codecrew/` that other users can enter to `0700`, except on Windows,
+so an agent that reads a key there as a different user loses access.
+
+**What an operator does.** Upgrade every seat's binary, on every machine and
+orchestrator that runs the verbs, with `gh extension upgrade codecrew`, before
+running `roles sync` anywhere: the new contracts name options an older binary
+does not have. Then run `gh codecrew status` in the hub and, where it reports
+a contract at an earlier release's text, `gh codecrew roles sync`, and deliver
+its commit as a housekeeping pull request. `roles sync` refuses a contract the
+project has changed itself, and `gh codecrew roles diff <role>` shows what to
+bring over by hand. The pointer's `codecrew:` field needs no change.
+
 ### Review loops end, and the implementer probes guards before review
 
 - The reviewer contract said nothing about the second round onwards, so each
@@ -43,10 +73,9 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   the change could affect, not only the ones it edits. The pull request body
   says what was probed and what happened, in one line when no guard is
   affected, and the reviewer contract treats that as a claim to test (#451).
-- SPEC §4, §7 and §8 and `docs/identities.md` say the same. This is protocol
-  2.2 text: no verb, flag or refusal code changes, and the protocol version
-  moves with the release. (#455, #460, #462, #468, #471, #473, #476,
-  #481)
+- SPEC §4, §7 and §8 and `docs/identities.md` say the same. This is contract
+  and SPEC text: no verb, flag or refusal code changes with it. (#455, #460,
+  #462, #468, #471, #473, #476, #481)
 
 ### `task finish` holds the approval to the head, and the base to the default branch
 
@@ -125,7 +154,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   users is narrowed** the next time `identity new` runs, and the output says
   so. An agent that reads a key from it as a different user loses access. A
   folder that cannot be made private, belongs to another user or takes no new
-  file refuses before the App is created. (#487)
+  file refuses before the App is created. Windows has no such modes: there the
+  verb only checks that the folder takes a new file. (#487)
 
 ## [2.1.1] — 2026-10-10
 
@@ -1941,7 +1971,8 @@ drift report and `roles diff` as the mechanism. A protocol change that
 invalidates existing pointers or recorded comments is a protocol major,
 and the CLI that implements it refuses the old pointer.
 
-[Unreleased]: https://github.com/radiusred/gh-codecrew/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/radiusred/gh-codecrew/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/radiusred/gh-codecrew/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/radiusred/gh-codecrew/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/radiusred/gh-codecrew/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/radiusred/gh-codecrew/compare/v2.0.1...v2.0.2
