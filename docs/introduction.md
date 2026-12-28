@@ -92,9 +92,13 @@ and when:
 and GitHub Enterprise Server — github.com only.
 
 **On `main`, not yet released:** `task finish --wait` and `task finish --piece`,
-the `APPROVAL_STALE` and `WRONG_BASE` refusals, bounded later review rounds and
-the implementer's self-check before review. v2.1.1 has none of them, though
-CLI.md, SPEC.md and the role contracts on `main` already describe them; see
+the `APPROVAL_STALE` and `WRONG_BASE` refusals, bounded later review rounds, the
+implementer's self-check before review, `identity new --port`, creating an App
+with no GitHub sign-in or token on the machine (`--owner` with `--no-route`), and,
+on Unix, a `0700` credentials folder with `0600` files (Windows has no such modes,
+and nothing there checks who can read them). v2.1.1 has none of this, though
+CLI.md, SPEC.md and the role contracts on `main` already describe these changes;
+see
 [Unreleased in the changelog](../CHANGELOG.md#unreleased).
 
 **Who holds a seat.** Every role is always staffed, by exactly one of four
