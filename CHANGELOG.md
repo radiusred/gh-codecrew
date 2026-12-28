@@ -42,7 +42,9 @@ so an agent that reads a key there as a different user loses access.
    otherwise whether it is missing, an earlier release's text, or the
    project's own, which is a fork.
 
-3. Bring the missing and earlier ones up to date. When `status` names no fork:
+3. Bring the missing and earlier ones up to date, with a branch checked out: on
+   a detached `HEAD`, `roles sync` writes the files and prints the commit to
+   make by hand. When `status` names no fork:
 
    ```sh
    gh codecrew roles sync

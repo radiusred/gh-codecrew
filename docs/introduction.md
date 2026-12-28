@@ -67,7 +67,8 @@ per-milestone records of the decisions that shaped the system and why.
 (`version` prints both: `v2.2.0 (protocol 2.2)`; the pointer's protocol
 major is checked, another major refuses, and a pointer naming an earlier
 minor such as `"2.1"` is current; `gh` itself must be 2.50.0 or later, or
-the CLI refuses `GH_TOO_OLD` before any verb runs). Verbs:
+every verb but `init`, `migrate`, `version`, `help`, `identity token` and
+`identity webhook` refuses `GH_TOO_OLD` before it asks GitHub anything). Verbs:
 `init`, `migrate`, `status`, `milestone new/evidence/close/strike`,
 `task new/start/finish`, `checkpoint`,
 `role`, `roles diff/show/sync`, `identity new/token/webhook`, and `version` — all implemented,

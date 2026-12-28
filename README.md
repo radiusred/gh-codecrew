@@ -121,9 +121,11 @@ three points, whatever harness is driving: a gate raised for a decision
 verdicts a milestone cannot close without.
 
 Two requirements the CLI checks. `gh` must be 2.50.0 or later — `task finish`
-reads `gh pr checks --json`, and an older `gh` refuses `GH_TOO_OLD` before any
-verb runs. And the repo needs pull-request CI: `task finish` refuses `NO_CHECKS`
-on a PR that reports no checks at all, with no override. `init` does not write a
+reads `gh pr checks --json`, and with an older `gh` the verbs refuse
+`GH_TOO_OLD` before they ask GitHub anything. `init`, `migrate`, `version`,
+`help`, `identity token` and `identity webhook` do not check it.
+And the repo needs pull-request CI: `task finish` refuses `NO_CHECKS` on a PR
+that reports no checks at all, with no override. `init` does not write a
 workflow; [docs/first-milestone.md](docs/first-milestone.md#5-finish-the-task)
 carries a ten-line one. A check that has not reported yet is no check, so
 `NO_CHECKS` straight after a push means wait for it and re-run. Pushing a file
