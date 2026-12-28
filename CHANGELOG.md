@@ -27,24 +27,47 @@ approval given on an earlier commit than the pull request's head
 `~/.config/codecrew/` that other users can enter to `0700`, except on Windows,
 so an agent that reads a key there as a different user loses access.
 
-**What an operator does.** Upgrade every seat's binary, on every machine and
-orchestrator that runs the verbs, before running `roles sync` anywhere: the
-new contracts name options an older binary does not have. Then see what the
-hub's contracts are, and bring the ones at an earlier release's text up to
-date:
+**What an operator does.**
 
-```sh
-gh extension upgrade codecrew
-gh codecrew status
-gh codecrew roles sync                          # when none is a fork
-gh codecrew roles sync implementer reviewer     # else name the ones that are not
-gh codecrew roles diff <role>                   # what to bring over to a fork by hand
-```
+1. Upgrade every seat's binary, on every machine and orchestrator that runs
+   the verbs, before running `roles sync` anywhere: the new contracts name
+   options an older binary does not have.
 
-The bare `roles sync` refuses and writes nothing if the project has changed a
-contract or `.codecrew/AGENTS.md` itself. Deliver its commit as a housekeeping
-pull request. `.codecrew/AGENTS.md` has not changed since 2.1.1, and the
-pointer's `codecrew:` field needs no change.
+   ```sh
+   gh extension upgrade codecrew
+   ```
+
+2. Run `gh codecrew status` in each repository. For each contract and for
+   `.codecrew/AGENTS.md` it says nothing when the file is current, and
+   otherwise whether it is missing, an earlier release's text, or the
+   project's own, which is a fork.
+
+3. Bring the missing and earlier ones up to date. When `status` names no fork:
+
+   ```sh
+   gh codecrew roles sync
+   ```
+
+   When it names one, that command refuses and writes nothing. Name every file
+   that is not a fork instead, `.codecrew/AGENTS.md` included if `status`
+   says it is missing or an earlier release's. With a forked coordinator
+   contract, for example:
+
+   ```sh
+   gh codecrew roles sync implementer reviewer qa doc-synthesizer .codecrew/AGENTS.md
+   ```
+
+   Deliver the commit as a housekeeping pull request.
+
+4. See what to bring over to a fork by hand:
+
+   ```sh
+   gh codecrew roles diff coordinator
+   gh codecrew roles diff .codecrew/AGENTS.md
+   ```
+
+`.codecrew/AGENTS.md` has not changed since 2.1.1, and the pointer's
+`codecrew:` field needs no change.
 
 ### Review loops end, and the implementer probes guards before review
 
