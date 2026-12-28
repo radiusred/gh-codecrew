@@ -575,7 +575,7 @@ func TestMigrateSpokeWithAnEmptyRolesKey(t *testing.T) {
 }
 
 // A repo already on 2.0 moves nothing: it says so, commits nothing and
-// exits 0, so a rerun is safe. Its pointer naming 2.0 under a 2.1 binary
+// exits 0, so a rerun is safe. Its pointer naming 2.0 under a 2.2 binary
 // changes nothing either: a minor is additive and keeps the layout, so an
 // earlier minor's pointer is current and is not rewritten (SPEC §5).
 func TestMigrateAlreadyCurrent(t *testing.T) {

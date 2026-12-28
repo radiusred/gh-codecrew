@@ -322,16 +322,19 @@ func TestCompatible(t *testing.T) {
 	}
 }
 
-// A protocol minor is additive (SPEC §5): a binary implementing 2.1 reads
-// a pointer written under 2.0 as current — no note, no refusal, nothing to
-// migrate — and a hub still at 2.0 is no skew for a spoke's check. Every
-// hub on 2.0 when 2.1 shipped depends on this.
+// A protocol minor is additive (SPEC §5): a binary implementing 2.2 reads
+// a pointer written under 2.0 or 2.1 as current — no note, no refusal,
+// nothing to migrate — and a hub still at one of them is no skew for a
+// spoke's check. Every hub on an earlier minor when 2.2 shipped depends on
+// this.
 func TestCompatibleEarlierMinor(t *testing.T) {
-	if note, err := Compatible("2.0", "2.1"); note != "" || err != nil {
-		t.Errorf("Compatible(2.0, 2.1) = note %q, err %v; want neither", note, err)
-	}
-	if note, err := CompatibleHub("acme/hub", "2.0", "2.1"); note != "" || err != nil {
-		t.Errorf("CompatibleHub(2.0, 2.1) = note %q, err %v; want neither", note, err)
+	for _, pointer := range []string{"2.0", "2.1"} {
+		if note, err := Compatible(pointer, "2.2"); note != "" || err != nil {
+			t.Errorf("Compatible(%s, 2.2) = note %q, err %v; want neither", pointer, note, err)
+		}
+		if note, err := CompatibleHub("acme/hub", pointer, "2.2"); note != "" || err != nil {
+			t.Errorf("CompatibleHub(%s, 2.2) = note %q, err %v; want neither", pointer, note, err)
+		}
 	}
 }
 
