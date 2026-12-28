@@ -28,7 +28,9 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   review is never approved unread, and the author of a housekeeping pull
   request merges only the commit that was approved (#476). The
   verdict names the merge base too, and a base branch changed since calls for
-  a review of what that added (#481).
+  a review of what that added (#481). On a pull request
+  that was never given another base branch, a merge base that moves is not
+  looked for, and SPEC §7 says so (#490).
   The coordinator contract says a dispatch brief does not widen a later round:
   only the operator reopens the whole pull request, in a comment on it (#450).
   It also sends the reviewer back when the findings are answered with no

@@ -263,9 +263,10 @@ there because a new base branch changes the diff and leaves the head alone:
 **Reviewed <head> from <merge base>: approved.**
 ```
 
-or `changes requested`. If either has moved while you worked, post what you
-read all the same: the change brings its own round. In pure solo, the comment
-your findings land as opens with the same line, ending `changes requested` or
+or `changes requested`. If the head has moved or the PR was given another base
+branch while you worked, post what you read all the same: the round check
+("On dispatch, read") says whether another round is due. In pure solo, the comment your
+findings land as opens with the same line, ending `changes requested` or
 `nothing blocking`.
 
 **Landed means done.** When your review is posted, your task is done: hand
