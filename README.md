@@ -123,7 +123,8 @@ verdicts a milestone cannot close without.
 Two requirements the CLI checks. `gh` must be 2.50.0 or later — `task finish`
 reads `gh pr checks --json`, and with an older `gh` the verbs refuse
 `GH_TOO_OLD` before they ask GitHub anything. `init`, `migrate`, `version`,
-`help`, `identity token` and `identity webhook` do not check it.
+`help`, `identity token` and `identity webhook` do not check it, nor does
+`identity new` with both `--owner` and `--no-route`.
 And the repo needs pull-request CI: `task finish` refuses `NO_CHECKS` on a PR
 that reports no checks at all, with no override. `init` does not write a
 workflow; [docs/first-milestone.md](docs/first-milestone.md#5-finish-the-task)

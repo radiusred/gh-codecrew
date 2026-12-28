@@ -1028,10 +1028,11 @@ valid — and its CLI reads an earlier minor's pointer as current (§5).
 absent from it is not one the protocol promises. Every row is raised as
 `refused[CODE]: detail` (§6), and every one of them exits `1`. "any verb"
 below means any verb that loads and validates the working repo's pointer —
-every verb except `version`, `help`, `identity token` and `identity
-webhook`, which require none and raise none of the pointer's codes
-(`identity token` reads one only when present, to prefer the hub's owner),
-and `init` and `migrate`, which raise the layout codes themselves.
+every verb except `version`, `help`, `identity token` and `identity webhook`,
+which require none and raise none of the pointer's codes (`identity token`
+reads one only when present, to prefer the hub's owner), `init` and `migrate`,
+which raise the layout codes themselves, and `identity new` when both
+`--owner` and `--no-route` are given, which reads no pointer.
 
 | Code | Raised by | Meaning |
 |------|-----------|---------|
