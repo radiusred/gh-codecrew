@@ -100,4 +100,10 @@ var contractHistory = []releasedContract{
 	{Release: "v2.1.1", Role: "doc-synthesizer", SHA256: "97bb03e26872290581b1bc86f8912fabbc2f1e8b08946d9f382f72d57468f9c6"},
 	{Release: "v2.1.1", Role: "coordinator", SHA256: "e10235f294bd7181d5acb2cf280c52ef56bffd53389aa15b55215c319f9b2410"},
 	{Release: "v2.1.1", Role: ".codecrew/AGENTS.md", SHA256: "dffda078fe90672c30b124251e505bb3dad89cb0ff403f3f36f85965bd9e22f6"},
+	{Release: "v2.2.0", Role: "implementer", SHA256: "5f9d84cb83c8c492b82aeb4a4d5dc8d4afaf0ac7ccd1c899105193b688bada73"},
+	{Release: "v2.2.0", Role: "reviewer", SHA256: "4f6621108b29cf359d7cc1ea94fa94577294b03a9762475821c820cd4da50c83"},
+	{Release: "v2.2.0", Role: "qa", SHA256: "f98d77825b4a8db1a114a32230fe804eed30ac9ad6a71253ac43fff6f42eb2b6"},
+	{Release: "v2.2.0", Role: "doc-synthesizer", SHA256: "bf5ee331cf9fc2a01952ddc5a90a5c664834d42b641f7653b6e057b6a8052ef2"},
+	{Release: "v2.2.0", Role: "coordinator", SHA256: "7db5e0c2eb01909760dac990ad5c581761959c4fff60b3c8bca820ef0d4480f9"},
+	{Release: "v2.2.0", Role: ".codecrew/AGENTS.md", SHA256: "dffda078fe90672c30b124251e505bb3dad89cb0ff403f3f36f85965bd9e22f6"},
 }
