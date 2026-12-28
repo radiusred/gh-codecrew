@@ -91,6 +91,12 @@ and when:
 [CHANGELOG.md](../CHANGELOG.md). Not yet here: any backend other than GitHub,
 and GitHub Enterprise Server — github.com only.
 
+**On `main`, not yet released:** `task finish --wait` and `task finish --piece`,
+the `APPROVAL_STALE` and `WRONG_BASE` refusals, bounded later review rounds and
+the implementer's self-check before review. v2.1.1 has none of them, though
+CLI.md, SPEC.md and the role contracts on `main` already describe them; see
+[Unreleased in the changelog](../CHANGELOG.md#unreleased).
+
 **Who holds a seat.** Every role is always staffed, by exactly one of four
 kinds of principal, named by the routing table's type prefix: the operator
 themselves (`identity: ~`), a named human (`user:<login>`), a GitHub team
