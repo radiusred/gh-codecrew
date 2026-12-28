@@ -172,16 +172,23 @@ func stubPath(configDir, slug string) string {
 // preparePrivateDir makes dir a folder only its user can enter, whatever the
 // umask, creating it if it is absent. narrowed is the mode a folder that was
 // already there had, when that let anyone else in; it is 0 otherwise. A
-// folder that stays open to others, because it is someone else's or its
-// filesystem keeps no modes, is an error. Windows has no such modes: the
-// folder is made and nothing is claimed about it.
+// folder that is another user's, that stays open to others because its
+// filesystem keeps no modes, or that takes no new file is an error. Windows
+// has no such modes: the folder is made and only tried.
 func preparePrivateDir(dir string) (narrowed os.FileMode, err error) {
 	before, statErr := os.Stat(dir)
 	if err := makeDirPrivately(dir); err != nil {
 		return 0, err
 	}
 	if runtime.GOOS == "windows" {
-		return 0, nil
+		return 0, tryFolder(dir)
+	}
+	made, err := os.Stat(dir)
+	if err != nil {
+		return 0, err
+	}
+	if err := ownedByCaller(dir, made); err != nil {
+		return 0, err
 	}
 	if statErr == nil && before.Mode().Perm()&0o077 != 0 {
 		narrowed = before.Mode().Perm()
@@ -198,7 +205,18 @@ func preparePrivateDir(dir string) (narrowed os.FileMode, err error) {
 	if mode := after.Mode().Perm(); mode != 0o700 {
 		return 0, fmt.Errorf("the credentials folder %s cannot be made private to you: its mode stays %04o", dir, mode)
 	}
-	return narrowed, nil
+	return narrowed, tryFolder(dir)
+}
+
+// tryFolder makes a file in dir and removes it, since a mode does not say
+// that a file can be made: the filesystem may be read-only, or full.
+func tryFolder(dir string) error {
+	f, err := os.CreateTemp(dir, ".try.*")
+	if err != nil {
+		return fmt.Errorf("the credentials folder takes no new file: %w", err)
+	}
+	f.Close()
+	return os.Remove(f.Name())
 }
 
 // makeDirPrivately creates dir and whichever of its parents are missing,

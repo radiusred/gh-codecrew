@@ -1274,7 +1274,9 @@ App's homepage is the hub, or the owner's page when no hub was read.
 the credential stub `~/.config/codecrew/<slug>.json`, both mode `0600` in a
 folder of mode `0700`, whatever the umask. A folder that was already there and
 open to other users is narrowed to `0700` before the browser step, and the
-output names the mode it had. (Windows has no such modes, and none is set.)
+output names the mode it had. One that belongs to another user, or takes no new
+file, refuses there, while no App exists yet. (Windows has no such modes, and
+none is set.)
 Also the hub's `.codecrew/config.yml` routing row, uncommitted, unless `--no-route`. In
 GitHub: the App itself, and its hook secret when `--webhook-secret` is given.
 On stdout: the loopback URL to open, the stored paths, and the numbered steps

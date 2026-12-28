@@ -122,7 +122,8 @@ semantic versioning, and the protocol carries its own version (SPEC §5).
   already was, whatever the umask. **A folder that exists and is open to other
   users is narrowed** the next time `identity new` runs, and the output says
   so. An agent that reads a key from it as a different user loses access. A
-  folder that cannot be made private refuses before the App is created. (#487)
+  folder that cannot be made private, belongs to another user or takes no new
+  file refuses before the App is created. (#487)
 
 ## [2.1.1] — 2026-10-10
 
